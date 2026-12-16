@@ -99,6 +99,11 @@ Local-only values live in `.env.local` (gitignored, never committed):
   `OTP_HMAC_SECRET`, `COOKIE_SECRET`), and `EMAIL_DEV_MODE=true` (no Resend API key yet).
 - `.env.example` documents all 15 variables; `lib/env.ts` validates them with zod at
   boot (`instrumentation.ts`).
+- Resend credentials were added to `.env.local` on 2026-12-17 (send-only API key +
+  SMTP password, user `resend`); the API send returned **200** and SMTP
+  `smtp.resend.com:465` login/send succeeded to `digiaura011@gmail.com`. The key is
+  restricted to sending (querying an email by id returns `401 restricted_api_key`,
+  expected). `EMAIL_DEV_MODE` stays `true` locally so M4 can log before real sends.
 - Local verification: `npm run lint` ✔ · `npm run typecheck` ✔ · `npm test` → 3 files /
   31 unit tests passing (env, authorization, rate limits). CI run **`49921716562`**
   (commit `0933fe1`) green: `checks` job (lint, typecheck, 31 unit tests, `next build`
@@ -111,9 +116,9 @@ Local-only values live in `.env.local` (gitignored, never committed):
 | Task | Service | Status |
 |---|---|---|
 | T0.2 / T0.3 | Hostinger hosting (plan, DNS, Node.js app mapping, startup command, deployment directory) | Plan + DNS verified; Node.js app mapping + host settings verified on first deploy (T8.1) |
-| T0.4 | Resend (domain `digiaura.digital`, SPF/DKIM/DMARC, API key, SMTP credentials) | Pending owner input (API key + SMTP credentials + DNS records) |
+| T0.4 | Resend (domain `digiaura.digital`, SPF/DKIM/DMARC, API key, SMTP credentials) | **Partial 2026-12-17:** API key + SMTP credentials received and verified; custom-domain verification + DNS records still pending |
 | T0.5 | Cloudflare Turnstile (site key + secret) | Pending owner input (production keys; local dev uses always-pass test keys) |
-| T0.8 | Resend test sender / dev-mode sending | Pending (T0.4); local dev uses `EMAIL_DEV_MODE=true` |
+| T0.8 | Resend test sender / dev-mode sending | **Done 2026-12-17:** `onboarding@resend.dev` API send → 200; SMTP login/send OK to `digiaura011@gmail.com` |
 | T0.9 | Deployment spike on Hostinger | **WAIVED by owner 2026-12-17**; checks moved to T8.1 |
 | — | `CRON_SECRET`, `OTP_HMAC_SECRET`, `COOKIE_SECRET`, `EMAIL_DEV_MODE` | Generated in `.env.local` for local dev only; production values still to be set in Hostinger hPanel at T8.1 (generate fresh, never reuse local values) |
 

@@ -28,7 +28,7 @@ Rules:
 - **Do not implement anything that is not in `specs.md`/`plan.md`.** If a change is
   genuinely required, update the documents first, then the code.
 - **Documentation is versioned**: `specs.md` (currently **v1.5.1**), `plan.md` (**v1.4**)
-  and `task.md` (**v1.7**). Every edit gets a revision-history entry and the
+  and `task.md` (**v1.8**). Every edit gets a revision-history entry and the
   cross-references/versions are updated together.
 - Keep traceability consistent: AC-1…AC-21 in `specs.md` §12 map to plan phases
   (`plan.md` §5) and tasks (`task.md` traceability table).
@@ -37,14 +37,16 @@ Rules:
 
 ## Current status
 
-- `specs.md` v1.5.1, `plan.md` v1.4 and `task.md` v1.7 are aligned (five-page
+- `specs.md` v1.5.1, `plan.md` v1.4 and `task.md` v1.8 are aligned (five-page
   storefront, data-driven categories, AC-1…AC-21).
 - **M0 (accounts/infrastructure) is in progress** — T0.1 done (Supabase Free, keys
   verified); T0.2/T0.3 partly evidenced (plan + DNS verified, Node.js app mapping and
   host settings deferred to first deploy/T8.1); T0.6 done (`.env.example` complete);
   **T0.9 deployment spike waived by owner (2026-12-17)** — its checks are recorded on
-  the real app at first deploy/M8 (T8.1). T0.4 Resend and T0.5 Turnstile keys are
-  pending owner input. Evidence lives in `docs/secrets-checklist.md`.
+  the real app at first deploy/M8 (T8.1). T0.4 Resend is partly verified (API key +
+  SMTP credentials work; custom-domain verification pending) and T0.8 test-sender
+  sending is done; T0.5 Turnstile production keys are pending owner input. Evidence
+  lives in `docs/secrets-checklist.md`.
 - **M1 (foundation + database) is complete and evidenced** — T1.1–T1.12 closed; CI
   run `49921716562` green: lint, typecheck, 31 unit tests, `next build` + standalone
   static copy, migrations 0001–0004 on local Supabase CLI, 20/20 RLS/guard tests.
