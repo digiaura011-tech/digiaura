@@ -12,19 +12,21 @@ Last updated: 2026-12-16
 | Item | Value / status |
 |---|---|
 | Project URL | `https://prcyjgfzvwiuskotinyk.supabase.co` (ref `prcyjgfzvwiuskotinyk`) |
-| API keys | Set in `.env.local` only — anon (JWT) for `NEXT_PUBLIC_SUPABASE_ANON_KEY`, service_role (JWT) for `SUPABASE_SERVICE_ROLE_KEY` |
+| API keys | **New API keys.** `NEXT_PUBLIC_SUPABASE_ANON_KEY` holds the **publishable key** (`sb_publishable_…`); `SUPABASE_SERVICE_ROLE_KEY` holds the **secret key** (`sb_secret_…`). Set in `.env.local` only and used from day one; the legacy JWT `anon`/`service_role` keys are **not used** by this project. |
 | Plan tier | **Not yet verified** — confirm Free plan in the Supabase dashboard |
 | Schema | No migrations applied yet; `public.products` not found (expected before M1) |
 
-**Connectivity checks run 2026-12-16 (from the local machine):**
+**Connectivity checks run 2026-12-16 (new keys, server-side `User-Agent`):**
 
-- `auth/v1/health` → 200 · `auth/v1/settings` (publishable key) → 200
-- `rest/v1/products?select=id&limit=1` with anon key → 404 `PGRST205` (auth accepted, table not migrated yet)
-- `auth/v1/admin/users` with service_role key → 200; with anon key → 403 (correct denial)
-- `storage/v1/bucket` with service_role key → 200
-- **Key note:** the new-format `sb_publishable_…` key works on Auth/REST, but the supplied `sb_secret_…` key returned **401** on REST and Auth admin, so the verified legacy JWT pair is used in `.env.local`.
+- `auth/v1/settings` with publishable key → 200
+- `rest/v1/products?select=id&limit=1` with publishable key → 404 `PGRST205` (auth accepted, table not migrated yet)
+- `auth/v1/admin/users` with secret key → 200
+- `storage/v1/bucket` with secret key → 200
+- The same secret-key call with a browser-like `User-Agent` → 401 (expected Supabase protection, not a bad key)
 
-**T0.1 status:** keys verified working; **task left open** until the Free-plan tier is confirmed.
+**Key migration note:** Supabase retires legacy `anon`/`service_role` keys in early 2027. The app has no code yet, so it will be built directly against the publishable + secret keys — nothing to migrate later. The legacy keys were only used for an earlier probe and are no longer in `.env.local`; once you've confirmed nothing else uses them, deactivate them in Dashboard → Settings → API Keys (migration guide steps 5–6).
+
+**T0.1 status:** keys verified working on the new key format; **task left open** until the Free-plan tier is confirmed.
 
 ## Other services
 
