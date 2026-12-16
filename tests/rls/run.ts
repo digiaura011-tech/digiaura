@@ -41,16 +41,29 @@ function loadDotEnvLocal(): void {
 
 loadDotEnvLocal();
 
-function requireValue(name: string, candidates: Array<string | undefined>): string {
-  const found = candidates.find(
-    (value): value is string => typeof value === "string" && value.trim().length > 0,
-  );
-  if (!found) {
-    throw new Error(
-      `Missing ${name}. Set SUPABASE_TEST_URL/SUPABASE_TEST_ANON_KEY/SUPABASE_TEST_SERVICE_KEY, or NEXT_PUBLIC_SUPABASE_URL + keys in .env.local.`,
-    );
+// `supabase status -o env` writes KEY="value" lines; GitHub Actions exports them
+// with the quotes intact, so strip surrounding quotes before use.
+function cleanEnvValue(value: string | undefined): string | undefined {
+  if (typeof value !== "string") return undefined;
+  let trimmed = value.trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    trimmed = trimmed.slice(1, -1).trim();
   }
-  return found.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function requireValue(name: string, candidates: Array<string | undefined>): string {
+  for (const candidate of candidates) {
+    const cleaned = cleanEnvValue(candidate);
+    if (cleaned) return cleaned;
+  }
+  throw new Error(
+    `Missing ${name}. Set SUPABASE_TEST_URL/SUPABASE_TEST_ANON_KEY/SUPABASE_TEST_SERVICE_KEY, or NEXT_PUBLIC_SUPABASE_URL + keys in .env.local.`,
+  );
 }
 
 const url = requireValue("Supabase URL", [
