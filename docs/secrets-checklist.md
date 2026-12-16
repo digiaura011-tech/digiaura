@@ -100,10 +100,11 @@ Local-only values live in `.env.local` (gitignored, never committed):
 - `.env.example` documents all 15 variables; `lib/env.ts` validates them with zod at
   boot (`instrumentation.ts`).
 - Local verification: `npm run lint` ✔ · `npm run typecheck` ✔ · `npm test` → 3 files /
-  31 unit tests passing (env, authorization, rate limits). Local RLS test run and
-  `next build` are delegated to the GitHub Actions CI workflow
-  (`.github/workflows/ci.yml`) because this workstation has no Docker/Supabase CLI and
-  blocks SWC.
+  31 unit tests passing (env, authorization, rate limits). CI run **`49921716562`**
+  (commit `0933fe1`) green: `checks` job (lint, typecheck, 31 unit tests, `next build`
+  + standalone static copy) and `rls` job (local Supabase CLI, migrations 0001–0004
+  applied, **20/20** RLS/guard tests passed). Local RLS test / `next build` remain
+  delegated to CI because this workstation has no Docker/Supabase CLI and blocks SWC.
 
 ## Other services
 
