@@ -4,8 +4,9 @@ Rules for anyone (human or agent) working in this repository.
 
 ## Project
 
-DG AURA is a Next.js digital-products store (`digiaura.digital`) selling Workflows,
-E-books, Courses and one featured Offer. Payments are **manual bank transfers**:
+DG AURA is a Next.js digital-products store (`digiaura.digital`) selling **Digital
+Assets** and **Ebooks** (subcategories are database-driven) plus one featured Offer
+promoted on the home page. Payments are **manual bank transfers**:
 checkout pre-creates an order, the customer submits proof, an admin approves, and the
 download email is sent. Hosting is Hostinger managed Node.js; Supabase Cloud provides
 database, auth and storage.
@@ -26,20 +27,25 @@ Rules:
 
 - **Do not implement anything that is not in `specs.md`/`plan.md`.** If a change is
   genuinely required, update the documents first, then the code.
-- **Documentation is versioned**: `specs.md` (currently **v1.4**), `plan.md` (**v1.3**)
-  and `task.md` (**v1.4**). Every edit gets a revision-history entry and the
+- **Documentation is versioned**: `specs.md` (currently **v1.5**), `plan.md` (**v1.3**)
+  and `task.md` (**v1.5**). Every edit gets a revision-history entry and the
   cross-references/versions are updated together.
-- Keep traceability consistent: AC-1…AC-13 in `specs.md` §12 map to plan phases
+- Keep traceability consistent: AC-1…AC-21 in `specs.md` §12 map to plan phases
   (`plan.md` §5) and tasks (`task.md` traceability table).
 - Acceptance criteria are in `specs.md` §12. A feature is not "done" until its AC
   and DoD are actually verified.
 
 ## Current status
 
-- Documentation complete. **No application code exists yet.**
+- Documentation: `specs.md` is **v1.5**. `plan.md` (v1.3) and `task.md` (v1.5)
+  still reference specs v1.4 / AC-1…AC-13 and the old four-page nav — reconciling
+  them with specs v1.5 is the next docs task. Do not implement v1.5 features
+  (listings/filters, categories admin, Home) until that pass is done.
 - **M0 (accounts/infrastructure) is in progress** — T0.1 done (Supabase Free, keys
   verified); T0.2 partly evidenced (plan + DNS verified, Node.js app mapping pending);
-  all other tasks open. Evidence lives in `docs/secrets-checklist.md`.
+  T0.9 spike app (branch `spike/t0.9`) is merged to `main` as `SPIKE.md` +
+  `app/api/*` verification routes and waits for the Hostinger Web App to be created in
+  hPanel. All other tasks open. Evidence lives in `docs/secrets-checklist.md`.
 - **M1 is hard-gated on T0.9** (Hostinger deployment spike). Do not start the
   foundation until T0.9 passes on the real host.
 
@@ -77,8 +83,14 @@ Rules:
   no automated delivery scheduler; E3 is sent when an admin approves.
 - **Authorization**: `app_metadata.role = 'admin'` **and** AAL2, checked in server
   actions and route handlers — never rely on `proxy.ts` alone.
-- English only, USD only, nav order **Workflow · E-book · Offer · Course**, `/`
-  renders Workflow with HTTP 200.
+- English only, USD only, primary nav **Home · Digital Assets · Ebooks · About ·
+  Contact** (exactly five pages); `/` renders the independent Home page with HTTP 200.
+- **Catalog is data-driven**: the two root categories (Digital Assets, Ebooks) are
+  fixed and seeded; subcategories are admin-managed rows (max depth 2) and require
+  no code change to appear in filters or the product form. One product = one primary
+  subcategory. The single featured Offer is `products.is_featured_offer` promoted on
+  Home — not a category or nav item. Legacy `/workflow`, `/ebook`, `/course`,
+  `/offer` 301-redirect (specs.md §3).
 
 ## Secrets
 
@@ -92,7 +104,8 @@ Rules:
 
 Target layout is `plan.md` §2. Directories created now are placeholders:
 
-- `app/` — routes (created by the M1 scaffold, not yet present)
+- `app/` — T0.9 spike verification routes only (see `SPIKE.md`); the real routes are
+  created by the M1 scaffold
 - `actions/`, `lib/`, `components/` — server actions, shared logic, UI
 - `scripts/` — provisioning/ops scripts
 - `supabase/migrations/` — SQL migrations (0001–0004)
