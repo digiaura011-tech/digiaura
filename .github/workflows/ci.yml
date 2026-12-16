@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Lint, typecheck, unit tests, production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      # Build-time placeholders only (CI never connects to the real project in this job).
+      NEXT_PUBLIC_SUPABASE_URL: "https://ci-build.supabase.co"
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: "ci-build-publishable-key"
+      SUPABASE_SERVICE_ROLE_KEY: "ci-build-secret-key"
+      RESEND_API_KEY: "re_ci_build_placeholder"
+      RESEND_FROM_EMAIL: "DG AURA <orders@digiaura.digital>"
+      RESEND_SMTP_USERNAME: "ci-build-smtp-user"
+      RESEND_SMTP_PASSWORD: "ci-build-smtp-pass"
+      ADMIN_EMAILS: "ci@example.com"
+      NEXT_PUBLIC_SITE_URL: "https://digiaura.digital"
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: "1x00000000000000000000AA"
+      TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA"
+      CRON_SECRET: "ci-only-cron-secret-0123456789abcdefghijklmnop"
+      OTP_HMAC_SECRET: "ci-only-otp-hmac-secret-0123456789abcdefghijklmnop"
+      COOKIE_SECRET: "ci-only-cookie-secret-0123456789abcdefghijklmnop"
+      EMAIL_DEV_MODE: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - name: Production build (next build + standalone static copy)
+        run: npm run build
+
+  rls:
+    name: Migrations + RLS / guard tests (local Supabase)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Start local Supabase and apply migrations 0001–0004
+        run: |
+          supabase init
+          supabase start
+          supabase db reset
+          supabase status -o env >> "$GITHUB_ENV"
+      - name: RLS + category/product guard tests
+        run: npm run test:rls
