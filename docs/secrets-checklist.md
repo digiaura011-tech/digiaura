@@ -58,6 +58,42 @@ Last updated: 2026-12-16
 
 **T0.2 status:** plan ✔ · **location Singapore ✔** · DNS ✔ — **open** only until the Node.js application is created and mapped to `digiaura.digital` (that also unblocks T0.3 and T0.9).
 
+## Deployment spike app (T0.9 — gates M1)
+
+| Item | Value / status |
+|---|---|
+| Branch | **`spike/t0.9`** (commit `1c2ff93`), pushed to `origin`; **never merged into `main`** |
+| Stack | Next **16.5.2** · React **19.3.1** · sharp **0.35.6** · `engines.node = "22.x"` · `output: "standalone"` · `images.unoptimized` |
+| Hostinger settings | Build `npm run build` · Start `node .next/standalone/server.js` · Node **22.x** · root `/` · domain `digiaura.digital` |
+| Evidence routes | `/api/health` (startup, pid, RAM, uptime) · `/api/ip` (`x-forwarded-for`) · `/api/env` (runtime env, `SPIKE_ENV_CHECK`) · `/api/sharp` · `/api/upload-url` + `/api/verify-upload` (5 MB direct-to-Storage then sharp) |
+
+**Finding recorded in the spike build:** `output: "standalone"` does **not** copy
+`.next/static` or `public` next to `server.js`, so the spike's build runs
+`scripts/copy-static.mjs` after `next build`. Without that copy the standalone server
+returns HTML with no CSS/JS — this is the concrete reason T8.2 lists a copy step for
+the fallback path, and it must be applied on the primary GitHub-deploy path too.
+
+**Local build is blocked on this workstation** (2026-12-16): the Windows Application
+Control policy blocks `@next/swc-win32-x64-msvc`, so `next build` cannot run locally.
+`tsc --noEmit` passes and the sharp probe works (`sharp=0.35.6`, `vips=8.18.8`).
+Consequence: **the first real production build is Hostinger's** — budget a build
+iteration or two and keep CI (T1.12) as the early-warning build.
+
+**Temp storage bucket (spike only):** `spike-test` (private, 10 MB limit) was created
+2026-12-16 so item (f) can be proven; the signed-upload round trip was verified from
+the workstation (5 MiB `PUT` to the signed URL → `200`, object read back 5 242 880 B).
+**Delete this bucket once T0.9 evidence is recorded** — production buckets come from
+migration `0001`.
+
+**Env vars for the spike app in hPanel** (set **before** the first build —
+`NEXT_PUBLIC_*` are inlined at build time): `NEXT_PUBLIC_SUPABASE_URL`,
+`NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`,
+`NEXT_PUBLIC_SITE_URL=https://digiaura.digital`, and the throwaway
+`SPIKE_ENV_CHECK=dg-aura-t09-ok` (proves runtime env access; removed afterwards).
+
+**T0.9 status:** spike app ready and pushed — **open** until the Hostinger build,
+startup and checks (a)–(i) pass and are recorded here.
+
 ## Other services
 
 | Task | Service | Status |
@@ -66,7 +102,7 @@ Last updated: 2026-12-16
 | T0.4 | Resend (domain `digiaura.digital`, SPF/DKIM/DMARC, API key, SMTP credentials) | Pending |
 | T0.5 | Cloudflare Turnstile (site key + secret) | Pending |
 | T0.8 | Resend test sender / dev-mode sending | Pending |
-| T0.9 | Deployment spike on Hostinger (**gates M1**) | Pending |
+| T0.9 | Deployment spike on Hostinger (**gates M1**) | Spike app ready on `spike/t0.9`; Hostinger build + checks pending |
 | — | `CRON_SECRET`, `OTP_HMAC_SECRET`, `COOKIE_SECRET`, `EMAIL_DEV_MODE` | Pending (generate at implementation time; `EMAIL_DEV_MODE=true` locally only) |
 
 ## Production environment variables (Hostinger hPanel)
