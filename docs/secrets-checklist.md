@@ -13,7 +13,7 @@ Last updated: 2026-12-16
 |---|---|
 | Project URL | `https://prcyjgfzvwiuskotinyk.supabase.co` (ref `prcyjgfzvwiuskotinyk`) |
 | API keys | **New API keys.** `NEXT_PUBLIC_SUPABASE_ANON_KEY` holds the **publishable key** (`sb_publishable_…`); `SUPABASE_SERVICE_ROLE_KEY` holds the **secret key** (`sb_secret_…`). Set in `.env.local` only and used from day one; the legacy JWT `anon`/`service_role` keys are **not used** by this project. |
-| Plan tier | **Not yet verified** — confirm Free plan in the Supabase dashboard |
+| Plan tier | **Free** — confirmed by the account owner (2026-12-16) |
 | Schema | No migrations applied yet; `public.products` not found (expected before M1) |
 
 **Connectivity checks run 2026-12-16 (new keys, server-side `User-Agent`):**
@@ -26,13 +26,42 @@ Last updated: 2026-12-16
 
 **Key migration note:** Supabase retires legacy `anon`/`service_role` keys in early 2027. The app has no code yet, so it will be built directly against the publishable + secret keys — nothing to migrate later. The legacy keys were only used for an earlier probe and are no longer in `.env.local`; once you've confirmed nothing else uses them, deactivate them in Dashboard → Settings → API Keys (migration guide steps 5–6).
 
-**T0.1 status:** keys verified working on the new key format; **task left open** until the Free-plan tier is confirmed.
+**T0.1 status: DONE (2026-12-16).** Project exists on the **Free plan** (owner-confirmed), and the new publishable + secret keys are verified working against Auth, REST and Storage.
+
+## Hostinger hosting (T0.2 — verify only; already purchased)
+
+| Item | Verified value |
+|---|---|
+| Plan resources (hPanel, 2026-12-16) | Disk **10 GB** · RAM **1024 MB** · CPU **1 core** · **Inodes 200 000** · Addons/Websites **1** · Max processes **40** · PHP workers **20** (not used by Node.js) · Bandwidth **100 GB** |
+| Nameservers | `artemis.dns-parking.com`, `hermes.dns-parking.com` (Hostinger DNS — authoritative) |
+| A records (`digiaura.digital`) | `145.79.29.77`, `145.79.24.206` |
+| AAAA records | `2a02:4780:60:364c:f9d2:ae7d:72cd:2b17`, `2a02:4780:5f:281d:b318:9cc7:8367:fd52` |
+| `www` | CNAME → `www.digiaura.digital.cdn.hstgr.net` |
+| MX | `mx1.hostinger.com` (5), `mx2.hostinger.com` (10) |
+| SPF (TXT) | `v=spf1 include:_spf.mail.hostinger.com ~all` |
+| DMARC (TXT `_dmarc`) | `v=DMARC1; p=none` |
+| Current response | `https://digiaura.digital` and `https://www.digiaura.digital` → **200**, `server: hcdn`, title `Coming Soon \| We'll Be Back Shortly` (Hostinger default parking page) |
+
+**DNS checks run 2026-12-16** by public resolution from the local machine (NS/A/AAAA/CNAME/MX/TXT/DMARC as above). DNS is delegated to Hostinger and propagating correctly; the site is serving the default Hostinger placeholder, not an application.
+
+**Not yet verified (needs hPanel):**
+
+- That the **Node.js application is mapped** to `digiaura.digital` (app created, domain attached, app running) — currently only a "Coming Soon" page is served.
+- **Server location** (Singapore) — not exposed in the plan summary the owner supplied; confirm in hPanel.
+- Node version, startup command, deployment directory, GitHub deploy, cron (T0.3).
+
+**Two facts that differ from earlier assumptions (worth a doc update):**
+
+1. **Inodes 200 000** — `node_modules` + `.next` on a shared plan can consume tens of thousands of inodes; disk/inode headroom is now an explicit T0.9 evidence item.
+2. **Addons/Websites = 1** — no second Hostinger site is available, so **PR previews / a separate Hostinger staging site are not possible**; `plan.md` §Environments already hedges this ("only if they do not count against the one-site limit (verify)"). Resolution: test locally + the single site on its temporary URL before DNS cutover.
+
+**T0.2 status:** plan ✔, DNS ✔ — **open** until the Node.js app mapping (and Singapore location) is confirmed in hPanel.
 
 ## Other services
 
 | Task | Service | Status |
 |---|---|---|
-| T0.2 / T0.3 | Hostinger hosting (plan, DNS, Node.js app mapping, startup command, deployment directory) | Pending — already purchased; verify only |
+| T0.2 / T0.3 | Hostinger hosting (plan, DNS, Node.js app mapping, startup command, deployment directory) | Plan + DNS verified; Node.js app mapping pending (hPanel) |
 | T0.4 | Resend (domain `digiaura.digital`, SPF/DKIM/DMARC, API key, SMTP credentials) | Pending |
 | T0.5 | Cloudflare Turnstile (site key + secret) | Pending |
 | T0.8 | Resend test sender / dev-mode sending | Pending |

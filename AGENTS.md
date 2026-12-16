@@ -26,8 +26,8 @@ Rules:
 
 - **Do not implement anything that is not in `specs.md`/`plan.md`.** If a change is
   genuinely required, update the documents first, then the code.
-- **Documentation is versioned**: `specs.md` (currently **v1.4**), `plan.md` and
-  `task.md` (both **v1.3**). Every edit gets a revision-history entry and the
+- **Documentation is versioned**: `specs.md` (currently **v1.4**), `plan.md` (**v1.3**)
+  and `task.md` (**v1.4**). Every edit gets a revision-history entry and the
   cross-references/versions are updated together.
 - Keep traceability consistent: AC-1…AC-13 in `specs.md` §12 map to plan phases
   (`plan.md` §5) and tasks (`task.md` traceability table).
@@ -37,7 +37,9 @@ Rules:
 ## Current status
 
 - Documentation complete. **No application code exists yet.**
-- **M0 (accounts/infrastructure) is in progress** — all tasks remain open.
+- **M0 (accounts/infrastructure) is in progress** — T0.1 done (Supabase Free, keys
+  verified); T0.2 partly evidenced (plan + DNS verified, Node.js app mapping pending);
+  all other tasks open. Evidence lives in `docs/secrets-checklist.md`.
 - **M1 is hard-gated on T0.9** (Hostinger deployment spike). Do not start the
   foundation until T0.9 passes on the real host.
 
