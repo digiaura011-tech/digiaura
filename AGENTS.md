@@ -48,8 +48,8 @@ Rules:
 - **M1 (foundation + database) is complete and evidenced** — T1.1–T1.12 closed; CI
   run `49921716562` green: lint, typecheck, 31 unit tests, `next build` + standalone
   static copy, migrations 0001–0004 on local Supabase CLI, 20/20 RLS/guard tests.
-  Cloud Supabase migrations/seed still to apply at T8.3; `spike-test` bucket still to
-  delete. Next: **M2 storefront** (start T2.1–T2.10).
+  Cloud Supabase migrations/seed still to apply at T8.3; `spike-test` bucket deleted
+  2026-12-17. Next: **M2 storefront** (start T2.1–T2.10).
 
 ## Task discipline
 

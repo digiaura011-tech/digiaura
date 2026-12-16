@@ -77,9 +77,9 @@ bindings on this workstation; CI uses the same lockfile).
 
 **Temp storage bucket (spike only):** `spike-test` (private, 10 MB limit) was created
 2026-12-16; the signed-upload round trip was verified from the workstation (5 MiB `PUT`
-to a signed URL → `200`, object read back 5 242 880 B). **Delete this bucket** —
-production buckets (`payment-proofs`, `products`, `product-images`, `payment-logos`)
-come from migration `0003_storage.sql`.
+to a signed URL → `200`, object read back 5 242 880 B). **Deleted 2026-12-17** via the
+Storage admin API — production buckets (`payment-proofs`, `products`, `product-images`,
+`payment-logos`) come from migration `0003_storage.sql`.
 
 **T0.9 status: WAIVED by owner (2026-12-17).** Host checks (a)–(i), runtime env var and
 real client IP are recorded on the real app at T8.1. The merged spike code was reverted
