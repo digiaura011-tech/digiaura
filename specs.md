@@ -2,9 +2,9 @@
 
 ## Software Specification Document
 
-**Version:** 1.4 (actual Hostinger resources & deployment verification)
-**Date:** 2026-12-15
-**Status:** ✅ Approved (v1.1) — v1.2 = consistency fixes; v1.3 = hosting-constraint errata; v1.4 = actual Hostinger resources & deployment verification
+**Version:** 1.5 (storefront & data-driven product catalog)
+**Date:** 2026-12-17
+**Status:** ✅ Approved (v1.1) — v1.2 = consistency fixes; v1.3 = hosting-constraint errata; v1.4 = actual Hostinger resources & deployment verification; v1.5 = five-page storefront + database-driven categories
 **Domain:** `digiaura.digital` *(confirmed)*
 
 ### Revision history
@@ -16,6 +16,7 @@
 | 1.2 | 2026-10-13 | Consistency errata vs. plan/task: FR-4.1 order creation moved to a post-mount `startOrder` server action (no DB writes during render); Resend ceiling corrected to ~20 orders/day (4 locations); Appendix A §6 purge mechanism → `/api/cron/hourly`; errata note for plan-added objects (`otp_codes`, `rate_limits`, bucket-level limits, global OTP cap, token expiry/cap, E3/E4 retry). |
 | 1.3 | 2026-12-15 | **Hostinger hosting-constraint errata** — deployment model (Hostinger GitHub deploy primary: Hostinger builds and serves the app; CI-built `.zip` fallback only if prebuilt output is accepted); runtime limits in R1/assumption 8 (one long-running process per site, 120-second request timeout, no inbound WebSockets, no always-running background workers); Node 22 LTS + Next 16.x pins with `next build --webpack` fallback; scheduled GitHub Actions cron primary (bounded batches, well under 120 s, idempotent, plus daily keep-alive); Environments/staging definition; direct-to-storage admin uploads; sharp decompression-bomb guards + 1200 px WebP cover pipeline (`next/image` unoptimized); new env vars and build-time `NEXT_PUBLIC_*` note; `/api/download` redirect-only note. |
 | 1.4 | 2026-12-15 | **Actual Hostinger resources recorded** — 1 GB RAM, 1 vCPU, 10 GB disk, max 40 processes, PHP workers 20 (not applicable to Node.js), 100 GB/month bandwidth, Singapore; `output: "standalone"`. Manual 24-hour delivery clarified: no automated delivery scheduler, hourly **maintenance** work (cleanup, orphan uploads, failed email retries) via GitHub Actions. Deployment spike (T0.9) acceptance checks added: production build, startup, standalone deployment, RAM under load, concurrent customer/admin requests, complete 5 MB screenshot, no unexpected restarts, 40-process-limit behaviour. AC-13 expanded; R1/assumption 8/§7 updated. |
+| 1.5 | 2026-12-17 | **Storefront & data-driven catalog** — navigation reduced to five pages (`Home · Digital Assets · Ebooks · About · Contact`); `/` is a real homepage (brand intro, featured offer, newest 8 products) instead of the Workflow page. New `categories` table (self-referencing, max depth 2) replaces the hardcoded `products.category` enum; two fixed roots (Digital Assets, Ebooks) with admin-managed subcategories. Listings gained **search, subcategory filter, price range and sorting** (newest default) on one reusable listing component; `/product/[slug]` covers both roots. Offer is no longer a category — it becomes `products.is_featured_offer` (+ partial unique index, compare-at price kept) and is promoted on Home. Courses become a Digital Assets subcategory (still downloadable, no LMS). New `/about`, `/contact`; 301 redirects for `/workflow`, `/ebook`, `/course`, `/offer`. New admin Category Management (FR-6.8); category deactivation hides its products. Migration/backfill for existing products, RLS/view updates, seed catalog, risks R11–R13 and acceptance criteria expanded to **AC-1–AC-21** (the earlier M1/M2/checkout/duplicate-transaction tests are preserved inside AC-17). |
 
 ---
 
@@ -23,11 +24,15 @@
 
 ### 1.1 Purpose
 
-DG AURA is a web application for selling digital products — AI automations (Workflows), E-books, Courses, and a featured Offer/deal. Customers browse products, open a checkout which pre-creates an order (giving them a **bank-transfer reference number**), pay manually via bank transfer, and submit proof of payment (screenshot + transaction ID) with their contact details — creating an account and being logged in during the same step, after verifying their email with a one-time code. An admin reviews the payment; upon approval the system automatically emails the customer a secure download link for the purchased product — with a single, consistent promise: **delivery within 24 hours of order submission**.
+DG AURA is a web application for selling digital products in two catalog families — **Digital Assets** (design assets, templates, plugins, AI tools/workflows, tutorials, courses, other digital resources) and **Ebooks** — plus one featured **Offer/deal** promoted on the homepage. Customers browse a searchable, filterable catalog, open a checkout which pre-creates an order (giving them a **bank-transfer reference number**), pay manually via bank transfer, and submit proof of payment (screenshot + transaction ID) with their contact details — creating an account and being logged in during the same step, after verifying their email with a one-time code. An admin reviews the payment; upon approval the system automatically emails the customer a secure download link for the purchased product — with a single, consistent promise: **delivery within 24 hours of order submission**.
+
+The catalog is **database-driven**: the two root categories are fixed, but admins create, rename, order, activate and deactivate subcategories without a code change or deployment.
 
 ### 1.2 Goals
 
 - Sell digital products with a manual bank-transfer payment flow (no online card gateway).
+- Present a clean five-page storefront (**Home · Digital Assets · Ebooks · About · Contact**) where customers can search, filter by subcategory, filter by price and sort — all driven by real database data.
+- Let admins own the catalog: create/edit products and manage subcategories entirely from the admin panel.
 - Verify each payment manually through an admin dashboard; give customers a bank-reference (`order_no`) for reconciliation.
 - Automatically deliver purchased files by email **after manual payment approval**, within the 24-hour commitment (there is **no automated delivery scheduler** — see assumption 5).
 - Give customers a simple account area to track order status and download approved products.
@@ -37,8 +42,8 @@ DG AURA is a web application for selling digital products — AI automations (Wo
 
 | Role | Description |
 |---|---|
-| **Customer** | Visits the site, browses the four pages, buys one product at a time, submits payment proof, waits for delivery email, downloads the file. |
-| **Admin** | Member of the DG AURA team. Provisioned out-of-band with an `admin` role in `app_metadata` (set only via service role) + mandatory MFA. Logs into `/admin`, reviews payment submissions (with screenshot), approves/rejects them, manages products and payment methods. |
+| **Customer** | Visits the site, browses the five pages, searches/filters the Digital Assets and Ebooks listings, buys one product at a time, submits payment proof, waits for the delivery email, downloads the file. |
+| **Admin** | Member of the DG AURA team. Provisioned out-of-band with an `admin` role in `app_metadata` (set only via service role) + mandatory MFA. Logs into `/admin`, reviews payment submissions (with screenshot), approves/rejects them, manages products, **manages subcategories**, and manages payment methods. |
 
 ---
 
@@ -48,7 +53,7 @@ DG AURA is a web application for selling digital products — AI automations (Wo
 |---|---|---|
 | Frontend | **Next.js** (App Router, TypeScript, current stable release) | Product pages, checkout, account area, admin dashboard |
 | Styling | **Tailwind CSS** | Responsive, modern UI |
-| Database | **Supabase PostgreSQL** (Free plan at launch — see §8) | Products, orders, payment methods, profiles |
+| Database | **Supabase PostgreSQL** (Free plan at launch — see §8) | Categories, products, orders, payment methods, profiles |
 | Authentication | **Supabase Auth** | Customer sign-up at checkout (email OTP verified), sign-in, password reset via **custom SMTP** |
 | File storage | **Supabase Storage** (Free plan, see §8) | Payment screenshots (private), product files (private), cover images & logos (public) |
 | Transactional email | **Resend** | OTP, order confirmation, approval + delivery link, rejection notice, admin notification |
@@ -85,21 +90,21 @@ EMAIL_DEV_MODE                   # "true" = log emails instead of sending (local
 
 ## 3. Site Map & Navigation
 
-Primary navigation (left to right, fixed order):
+Primary navigation (left to right, fixed order) — **exactly five items**:
 
 ```
-Workflow  |  E-book  |  Offer  |  Course
+Home  |  Digital Assets  |  Ebooks  |  About  |  Contact
 ```
 
 | Route | Page | Notes |
 |---|---|---|
-| `/` | **Renders the Workflow page directly** (HTTP 200, no redirect) | No separate homepage; logo also links to `/` |
-| `/workflow` | AI Automations listing | Grid of Workflow product cards |
-| `/ebook` | E-books listing | Grid of E-book product cards |
-| `/offer` | Offer page | The **single featured deal** (original vs. sale price); empty state: "A new offer is coming soon" + links to other categories |
-| `/course` | Courses listing | Grid of Course product cards |
-| `/product/[slug]` | Product detail | Description, price, cover image, **Buy Now** → checkout |
-| `/checkout/[slug]` | Checkout / payment page | Pre-creates order, shows `order_no` + payment instructions + proof form + OTP (see FR-4) |
+| `/` | **Home** (independent page, HTTP 200) | Brand introduction + **featured Offer** section (if one is published) + newest 8 published products. Logo links to `/`. Never renders a listing page directly. |
+| `/digital-assets` | **Digital Assets** listing | All published products whose root category is **Digital Assets**, with search / subcategory / price filters and sorting (FR-1) |
+| `/ebooks` | **Ebooks** listing | All published products whose root category is **Ebooks**, same reusable listing component and query contract (FR-1) |
+| `/product/[slug]` | Product detail | Cover, sanitized description, price, main + subcategory, **Buy Now** → `/checkout/[slug]`. One page for both roots (FR-3) |
+| `/checkout/[slug]` | Checkout / payment page | Pre-creates order, shows `order_no` + payment instructions + proof form + OTP (FR-4) |
+| `/about` | About | Static informational page |
+| `/contact` | Contact | Static informational page (support email + response expectation). **No contact form in v1** |
 | `/login` | Customer login | Turnstile + rate-limited |
 | `/forgot-password` | Password reset request | Sent via Supabase custom SMTP (Resend) |
 | `/reset-password` | Set new password | Supabase recovery link |
@@ -107,13 +112,29 @@ Workflow  |  E-book  |  Offer  |  Course
 | `/admin` | Admin dashboard | Review queue + counters (protected, `noindex`) |
 | `/admin/orders/[id]` | Admin order detail | Screenshot, approve/reject (protected) |
 | `/admin/products` | Product management | CRUD (protected) |
+| `/admin/categories` | **Category management** | Root/subcategory tree CRUD (protected; FR-6.8) |
 | `/admin/payment-methods` | Payment method management | CRUD (protected) |
 | `/terms`, `/privacy`, `/refund-policy` | Legal pages | Static; **draft wording — requires legal review before launch** (see R10) |
-| `/sitemap.xml`, `/robots.txt` | SEO | sitemap lists published products; robots disallows `/admin`, `/account`, `/checkout` |
+| `/sitemap.xml`, `/robots.txt` | SEO | sitemap lists the five primary pages + published products; robots disallows `/admin`, `/account`, `/checkout` |
 
-**SEO:** per-product `<title>`, meta description, and Open Graph tags from title/tagline/cover image. `noindex` on `/admin`, `/account`, `/checkout`, `/login`.
+**Navigation rules:**
+- Subcategories are **never** primary navigation items and never get their own route in v1 — they are filters on the two listing pages (assumption 4).
+- The two root categories are fixed: `Digital Assets` and `Ebooks`. Nav labels come from this specification, not from the database, so an admin cannot rename them.
 
-**Empty states:** every category listing and the Offer page defines a friendly empty state ("Products coming soon — contact us at …") rather than a blank grid.
+**Legacy route redirects (301, permanent):**
+
+| Old route | Redirect target | Rationale |
+|---|---|---|
+| `/workflow` | `/digital-assets` | AI Workflows are now a Digital Assets subcategory |
+| `/ebook` | `/ebooks` | Listing renamed (singular → plural) |
+| `/course` | `/digital-assets?subcategory=courses` | Courses are a Digital Assets subcategory; preserve intent |
+| `/offer` | `/` | The featured offer is a Home section now |
+
+Redirects are declared in the Next.js config (or route handlers) so they are permanent, server-side and do not depend on client JavaScript. No old URL may 404.
+
+**SEO:** per-product `<title>`, meta description, and Open Graph tags from title/tagline/cover image; listing pages have their own title/description and canonical URL **without** filter parameters. `noindex` on `/admin`, `/account`, `/checkout`, `/login`. Filtered listing URLs are crawlable but not added to the sitemap.
+
+**Empty states:** both listings and the Home offer section define a friendly empty state ("Products coming soon — contact us at …") rather than a blank grid; a filtered listing with no matches shows "No products match these filters" **plus a reset-filters link**.
 
 **Footer:** contact email, copyright, links to Terms / Privacy / Refund Policy, login.
 
@@ -121,26 +142,35 @@ Workflow  |  E-book  |  Offer  |  Course
 
 ## 4. Functional Requirements
 
-### FR-1: Product listings (Workflow, E-book, Course)
+### FR-1: Catalog listings (Digital Assets, Ebooks)
 
-- FR-1.1 Each listing page shows a responsive grid of **published** products of that category: cover image, title, short tagline, price in USD.
-- FR-1.2 Clicking a card opens the product detail page `/product/[slug]`.
-- FR-1.3 Draft and archived products are never visible to customers.
-- FR-1.4 Products ordered by admin-controlled sort order (fallback: newest first).
-- FR-1.5 Seed catalog (§10) is inserted on first setup so pages are never empty.
+- FR-1.1 Two listing pages — `/digital-assets` and `/ebooks` — are built from **one reusable listing component** and one server-side query contract; the root category is the only difference. Each shows a responsive grid of **published** products of that root: cover image, title, short tagline, price in USD (struck-through compare-at price shown when set).
+- FR-1.2 **Visibility:** only `status = 'published'` products are visible. Draft/archived products and products whose subcategory is **inactive** never appear (FR-6.8, R13).
+- FR-1.3 **Search:** one text field matching **title, tagline or description** — case-insensitive substring, trimmed, empty means no filter, input capped at 100 characters, `%`/`_` escaped. Implemented server-side with `ilike`; no full-text search in v1 (catalog is small — revisit above ~500 products).
+- FR-1.4 **Subcategory filter:** a select/chip list built from that root's **active** subcategories, ordered by `sort_order`. Inactive subcategories are never offered.
+- FR-1.5 **Price filter:** minimum and maximum in USD, inclusive. Empty = unbounded; non-numeric values are ignored. If `min > max`, the listing renders the "no products match" empty state (no error page).
+- FR-1.6 **Sorting:** `newest` (default), `price-asc`, `price-desc`. `products.sort_order` is only a tiebreaker, then `created_at desc`, then `id` — a stable order for every sort.
+- FR-1.7 **Combinable:** search, subcategory and price filters apply together (AND) with the chosen sort. All state lives in the URL (`?q=&subcategory=&min=&max=&sort=`) so filtered views are shareable, back/forward works, and no client-side fetching is required.
+- FR-1.8 **Forgiving input:** an unknown or inactive `subcategory` slug is ignored (filter not applied) instead of 404ing; an unknown `sort` value falls back to `newest`.
+- FR-1.9 Listings read from a single **`products_public`** view (product + subcategory + root category in one query) — no per-card queries (Appendix A §8c).
+- FR-1.10 No pagination in v1 (catalog expected < 100 published products); pagination becomes a requirement before launch if that is exceeded.
+- FR-1.11 The seed catalog (§10) is inserted on first setup so pages are never empty.
 
-### FR-2: Offer page
+### FR-2: Featured Offer (Home section)
 
-- FR-2.1 Displays **one featured deal**: title, description (what's included), cover image, **original price struck through** next to the sale price (USD), Buy Now button.
-- FR-2.2 Modeled as a product with `category = 'offer'` + `compare_at_price_usd`. Enforced by a **partial unique index**: only one published offer at a time; publishing a new offer unpublishes the previous one **in the same transaction**.
-- FR-2.3 A bundle offer is delivered as one file (e.g., a ZIP); included items are also listed in the description.
-- FR-2.4 **Empty state:** if no offer is published, show "A new offer is coming soon" with links to the other categories (never a broken page).
+- FR-2.1 Home shows **one featured deal** when published: title, description (what's included), cover image, **original price struck through** next to the sale price (USD), Buy Now.
+- FR-2.2 Modelled as a normal product with `is_featured_offer = true` plus `compare_at_price_usd`. A **partial unique index** (`where is_featured_offer and status = 'published'`) allows only one published featured offer; publishing a new one unpublishes the previous one **in the same transaction**.
+- FR-2.3 A bundle offer is delivered as one file (e.g., a ZIP); the included items are also listed in the description. The offer still belongs to a real subcategory (one product = one primary subcategory).
+- FR-2.4 **Empty state:** if no featured offer is published — or its subcategory is inactive — Home shows "A new offer is coming soon" with links to both listings; never an empty or broken section.
+- FR-2.5 There is **no `/offer` page and no Offer nav item**; `/offer` 301-redirects to `/` (§3). Compare-at price stays visible on the product detail page and in the Home section.
+- FR-2.6 The featured offer product also appears in its own root listing (it is a normal product there) but is excluded from Home's newest-products grid so it is never shown twice on the homepage.
 
 ### FR-3: Product detail page
 
-- FR-3.1 Cover image, title, sanitized markdown description, price (and compare-at price if set), category badge, **Buy Now**.
+- FR-3.1 Cover image, title, sanitized markdown description, price (and compare-at price if set), **main category and subcategory** (both displayed), **Buy Now**.
 - FR-3.2 Per-product metadata + Open Graph tags (§3).
 - FR-3.3 Buy Now → `/checkout/[slug]`.
+- FR-3.4 Returns **404** when the product is not `published` or its subcategory is inactive — drafts/archived products are never reachable by URL.
 
 ### FR-4: Checkout page (single page, multi-section)
 
@@ -201,15 +231,41 @@ Checkout is a **two-stage flow** backed by a pre-created order (fixes M3):
 
 - FR-6.1 **Authorization (M1):** admin access requires `app_metadata.role = 'admin'` in the verified JWT — a value **only the service-role provisioning script can set** (never writable by any client). Checks run in **middleware/proxy AND every admin server action** (S9: do not rely on middleware alone; use the current Next.js file convention for the targeted version). Unverified roles ⇒ 403. Admin accounts additionally require **MFA (TOTP)** at login. `noindex` + `X-Robots-Tag`.
 - FR-6.2 **Provisioning:** `scripts/promote-admin.ts` (run locally with service role key) promotes an email listed in `ADMIN_EMAILS`; it also forces MFA enrollment on first login.
-- FR-6.3 **Review queue** (`/admin`): counters (pending, approved today, total revenue) + table of orders, newest first, filterable by status/category. **Orders pending >20 hours are highlighted red** (safeguard for the 24-hour promise, M8). Nav shows a **pending-count badge**.
+- FR-6.3 **Review queue** (`/admin`): counters (pending, approved today, total revenue) + table of orders, newest first, filterable by status and by **root category** (derived from the ordered product). **Orders pending >20 hours are highlighted red** (safeguard for the 24-hour promise, M8). Nav shows a **pending-count badge**.
 - FR-6.4 **Order detail** (`/admin/orders/[id]`): customer info, `order_no`, transaction ID, payment method, **screenshot at full size** (signed URL), duplicate-transaction warning (FR-6.6), admin notes, actions:
   - **Approve** → conditional update `WHERE status='pending'` (S5); if a row is returned, mark `reviewed_by`, then send **E3**. Zero rows ⇒ "already reviewed" conflict message.
   - **Reject** → required reason modal → conditional update → send **E4**.
   - Actions only while `status = 'pending'`.
   - **Resend delivery email** button on approved orders (visible when `delivery_email_sent_at` is null or on demand).
-- FR-6.5 **Products CRUD** (`/admin/products`): category, title, slug (auto, unique), tagline, description (markdown), price, compare-at price (offer), cover image upload and **file upload ≤ 50 MB** (hard validation — see §8) — **both cover images and product files upload direct to Supabase Storage via service-role-minted signed upload URLs** (same pattern as FR-4.8); the Next.js server only receives the storage path, validates it, and records it — **file bytes never pass through a server action**; cover images are **resized at upload time to max 1200 px wide (WebP)** using the sharp safety settings of FR-4.8, status `draft | published | archived`, sort order. **Archive instead of delete when orders exist** (fixes S4). Publishing an offer auto-unpublishes the previous one in the same transaction.
+- FR-6.5 **Product management** (`/admin/products`): admins create and edit products **without developer involvement**. The form contains exactly these fields:
+  1. **Cover image** — one image, uploaded direct to Supabase Storage; saving replaces the previous cover.
+  2. **Title** — required, ≤ 120 characters.
+  3. **Slug** — auto-generated from the title, editable, `^[a-z0-9]+(?:-[a-z0-9]+)*$`, **unique across products** (server check + DB unique index); a collision gets a numeric suffix rather than silently overwriting.
+  4. **Short description / tagline** — required, ≤ 200 characters (used on product cards).
+  5. **Full description** — markdown, rendered through the sanitizing renderer (FR-8.8).
+  6. **Price (USD)** — required, `>= 0`, two decimals.
+  7. **Main category** — select of the two fixed roots (Digital Assets, Ebooks).
+  8. **Subcategory** — select populated **dynamically** from the chosen root (active subcategories only; the product's current subcategory is still shown if it was deactivated). Changing the root clears and repopulates the list; the server rejects a subcategory that does not belong to the selected root (FR-6.8).
+  9. **Deliverable file** — one file ≤ 50 MB, direct-to-storage upload; required before publishing, optional while drafting.
+  10. **Save as draft / Publish** — `draft | published | archived`.
+
+  Plus a **"Feature as Offer"** checkbox and an optional **compare-at price** (must be greater than the price); publishing a featured offer unpublishes the previous one in the same transaction (FR-2.2). One product belongs to **one primary subcategory** in v1 — no multi-category assignment.
+- FR-6.5.1 **Uploads:** cover images and product files upload **direct to Supabase Storage** via service-role-minted signed upload URLs (same pattern as FR-4.8); the Next.js server receives only the storage path, validates it and records it — **file bytes never pass through a server action**; cover images are **resized at upload time to max 1200 px wide (WebP)** using the sharp safety settings of FR-4.8.
+- FR-6.5.2 **Archive instead of delete when orders exist** (fixes S4): deleting a product that has orders is blocked; archiving preserves order history and download links.
+- FR-6.5.3 Orders keep their own `product_title` / `amount_usd` snapshots, so later title or price edits never rewrite history.
 - FR-6.6 **Duplicate-proof control (S6):** unique partial index on `(payment_method_id, transaction_id)` for `status IN ('pending','approved')`; on conflict the submit is rejected with "This transaction ID was already used." Admin order view also warns when the transaction ID matches any other order (including rejected ones).
 - FR-6.7 **Payment methods CRUD** (`/admin/payment-methods`): name, instructions, optional logo, sort order, active toggle. System banner if zero active methods (checkout is unusable).
+- FR-6.8 **Category management** (`/admin/categories`) — a dedicated section linked from the admin nav. It manages the category tree **without code changes or deployments**:
+  - **Fixed roots:** the two roots (Digital Assets, Ebooks) are seeded and immutable in v1 — they cannot be deleted, deactivated, renamed, re-parented or re-slugged, because the primary nav labels come from §3, not the database. Admins manage **subcategories** only.
+  - **Depth:** root → subcategory, maximum depth 2, enforced by a database trigger (no third level, no subcategory promoted to a nav page).
+  - **Create:** name (required, unique within its root), slug (auto from the name, editable, globally unique, `^[a-z0-9]+(?:-[a-z0-9]+)*$`), description (optional), `sort_order`, `is_active`.
+  - **Edit:** name, slug, description, `sort_order`, `is_active`. Product URLs are independent of category slugs, so a slug change never breaks a product link; old filter links simply fall back to "unknown slug ignored" (FR-1.8).
+  - **Order:** `sort_order` controls the order of the subcategory list in the customer filters.
+  - **Activate / deactivate:** a deactivated subcategory disappears from customer filters and from the product form (for new assignments), **and its products are hidden from the storefront** (absent from listings, `/product/[slug]` → 404). The confirmation dialog states how many published products will be hidden. Deactivation never deletes or reassigns: products keep `category_id`, and reactivating restores them (R13).
+  - **View products:** each subcategory links to `/admin/products?category=<id>`, listing its products and statuses.
+  - **Delete:** blocked while the subcategory still has products (DB `on delete restrict` + UI guard); products must be reassigned first. Roots are never deletable.
+  - **Immediate effect:** a new subcategory appears in the relevant listing filters and in the product form on the next request — no deploy and no cache purge.
+  - **Validation (server action *and* database):** reject (a) a subcategory whose parent is not a root, (b) a product assigned to a root category, (c) a product whose subcategory does not belong to the selected root.
 
 ### FR-7: Email automation (Resend)
 
@@ -235,7 +291,8 @@ Checkout is a **two-stage flow** backed by a pre-created order (fixes M3):
 - FR-8.3 **Supabase RLS (M2) — full policy set in Appendix A:**
   - `profiles`: user selects/updates **own row only**; rows created by a `security definer` trigger on signup.
   - `orders`: **no INSERT or UPDATE policies for clients at all** — all writes go through the service role on the server. Clients get `SELECT` on their own rows only.
-  - `products`: public `SELECT` of `published` rows only; writes service-role only.
+  - `products`: public `SELECT` of `published` rows whose **subcategory is active**; writes service-role only.
+  - `categories`: public `SELECT` of all rows (storefront metadata: names, slugs, ordering — needed to render filters and to join product categories); writes service-role only. Inactive rows are filtered by the query layer, not hidden by RLS, so product→category joins never lose their category.
   - `payment_methods`: public `SELECT` of `active` rows only; writes service-role only.
 - FR-8.4 **Storage buckets (all declared, Appendix A):**
 
@@ -283,28 +340,53 @@ create table profiles (
   created_at  timestamptz default now()
 );
 
+-- ── Categories: two fixed roots + admin-managed subcategories (max depth 2) ──
+create table categories (
+  id           uuid primary key default gen_random_uuid(),
+  parent_id    uuid references categories(id) on delete restrict,   -- null = root
+  name         text not null,
+  slug         text not null unique check (slug ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$'),
+  description  text,
+  sort_order   int not null default 0,
+  is_active    boolean not null default true,
+  created_at   timestamptz default now(),
+  updated_at   timestamptz default now(),
+  constraint categories_not_own_parent check (parent_id is null or parent_id <> id),
+  constraint categories_roots_stay_active check (parent_id is not null or is_active)
+);
+create unique index categories_parent_name_uniq on categories (parent_id, name)
+  where parent_id is not null;
+create index categories_parent_sort_idx on categories (parent_id, sort_order);
+-- Seeded roots (FR-6.8, immutable in v1): Digital Assets (digital-assets) · Ebooks (ebooks).
+-- Trigger categories_guard() blocks: depth > 2, deleting a root, editing a root's name/slug/parent_id.
+
 create table products (
   id                  uuid primary key default gen_random_uuid(),
-  category            text not null check (category in ('workflow','ebook','course','offer')),
+  category_id         uuid not null references categories(id) on delete restrict,  -- MUST be a subcategory (FR-6.8)
   title               text not null,
   slug                text not null unique,
   tagline             text,
   description         text,                     -- markdown, rendered sanitized (S7)
   price_usd           numeric(10,2) not null check (price_usd >= 0),
-  compare_at_price_usd numeric(10,2),           -- offer sale display
+  compare_at_price_usd numeric(10,2)
+                      check (compare_at_price_usd is null or compare_at_price_usd > price_usd),
+  is_featured_offer   boolean not null default false,   -- FR-2.2 (replaces category = 'offer')
   cover_image_path    text,                     -- bucket: product-images (public)
   file_path           text,                     -- bucket: products (private)
   file_name           text,
   file_size_bytes     bigint check (file_size_bytes <= 52428800),  -- 50 MB cap (M4)
   status              text not null default 'draft'
                       check (status in ('draft','published','archived')),
-  sort_order          int not null default 0,
+  sort_order          int not null default 0,   -- tiebreaker only; default sort is newest first (FR-1.6)
   created_at          timestamptz default now(),
   updated_at          timestamptz default now()
 );
-create index products_listing_idx on products (category, status, sort_order);
-create unique index products_one_published_offer on products (category)
-  where category = 'offer' and status = 'published';               -- S4/FR-2.2
+create index products_listing_idx on products (category_id, status, created_at desc, id);
+create index products_status_created_idx on products (status, created_at desc) where status = 'published';
+create unique index products_one_featured_offer on products (is_featured_offer)
+  where is_featured_offer and status = 'published';                -- FR-2.2: at most one featured offer
+-- Trigger products_category_guard() rejects a category_id pointing at a root (parent_id is null):
+-- every product belongs to a subcategory. Server validation mirrors it (FR-6.8).
 
 create table payment_methods (
   id            uuid primary key default gen_random_uuid(),
@@ -354,8 +436,12 @@ create unique index orders_one_txn  on orders (payment_method_id, transaction_id
 
 **Supporting objects (Appendix A has full SQL):**
 - Trigger `handle_new_user()` → creates the `profiles` row on signup (S4).
-- RLS enabled on **all four tables** with the policies of FR-8.3.
+- Trigger `categories_guard()` → max depth 2 (root → subcategory) and immutable roots (FR-6.8).
+- Trigger `products_category_guard()` → `products.category_id` must be a subcategory, never a root.
+- View **`products_public`** → published products in active subcategories with subcategory + root category in one row; the single query source for listings and product detail (FR-1.9, FR-3.4).
+- RLS enabled on **all five tables** (profiles, categories, products, payment_methods, orders) with the policies of FR-8.3.
 - Storage policies for the four buckets of FR-8.4.
+- Seed: the two roots + the initial subcategories (§10), all active (`is_active = true`).
 
 **Design notes:**
 - `awaiting_payment` orders are created at checkout open (M3) and purged after 48h.
@@ -363,6 +449,35 @@ create unique index orders_one_txn  on orders (payment_method_id, transaction_id
 - `order_no` uniqueness comes from a Postgres sequence (no app-code races, S4); the year segment is cosmetic (no yearly reset).
 - **Idempotency (M6):** the pre-created order id is the idempotency token; `WHERE status='awaiting_payment'` makes submission exactly-once. No separate `idempotency_key` column (documented deviation — redundant under M3's design).
 - **Errata — plan-level additions (v1.2):** `plan.md`/`task.md` extend this schema with the **`otp_codes`** table (custom HMAC-keyed OTP, no client RLS policies), the **`rate_limits`** table (DB-backed counters for OTP/login), **bucket-level `file_size_limit` (5 MB) + `allowed_mime_types`** on `payment-proofs`, a **global daily OTP send cap**, **`download_token_hash` expiry (90 days) + 50-download cap**, and **hourly retry (≤3) of failed E3/E4** sends. These hardening items are additive and do not change any approved requirement; full detail in plan.md §3–4.
+- **Catalog model (v1.5):** `categories` is self-referencing with a hard **depth limit of 2** — the two roots are seeded and immutable, subcategories are admin data. A product stores exactly **one** `category_id`, always pointing at a subcategory; the root category is derived through `parent_id` (no duplicated root column, so the two can never disagree). Category slugs are globally unique; names are unique within a root.
+- **Offer model (v1.5):** the featured deal is a normal product with `is_featured_offer = true` and a compare-at price; the partial unique index keeps at most one published featured offer. It uses the same checkout, order and download paths as every other product — no parallel offer entity, no second payment flow.
+- **Visibility (v1.5):** a product is customer-visible only when `status = 'published'` **and** its subcategory `is_active`. Enforced in RLS (products policy) and in the `products_public` view, so listings, detail pages and the Home sections cannot disagree.
+- **Ordering (v1.5):** listings default to newest first; `products.sort_order` survives only as a tiebreaker and for compatibility — admin ordering of **categories** is what drives filter order (`categories.sort_order`).
+
+### 5.1 Migration from the v1.4 catalog (backfill — no data loss)
+
+Required for any environment that already holds v1.4 products. Runs as **one transaction**, before the old column is dropped:
+
+1. **Create `categories`** and seed the two roots plus the subcategories of §10 (idempotent `on conflict do nothing`).
+2. **Add** `products.category_id` (nullable) and `products.is_featured_offer` (default `false`).
+3. **Backfill `category_id`** from the legacy `category` enum:
+
+   | Legacy `category` | New subcategory | Root |
+   |---|---|---|
+   | `workflow` | `ai-workflows` | Digital Assets |
+   | `course` | `courses` | Digital Assets |
+   | `ebook` | `other-ebooks` | Ebooks |
+   | `offer` | `other-digital-resources` | Digital Assets |
+
+   Any row that cannot be mapped **aborts the migration** (`raise exception`) — no silent default bucket.
+4. **Backfill `is_featured_offer`:** `true` only for the legacy row with `category = 'offer' and status = 'published'` (the old partial index guaranteed at most one, so the new unique index cannot conflict). Unpublished legacy offer rows become ordinary products in `other-digital-resources` for the admin to re-categorise.
+5. **Enforce** `category_id not null`.
+6. **Drop** the legacy pieces: the `products.category` CHECK constraint, the two old indexes (`products_listing_idx`, `products_one_published_offer`) and then the `category` column itself.
+7. **Create** the v1.5 indexes/constraints, the two triggers and the `products_public` view (Appendix A §8).
+
+**Nothing is deleted or rewritten:** `orders.product_id`, `orders.product_title` and `orders.amount_usd` are untouched (orders never referenced `products.category`), so purchase history, download tokens and delivery records survive intact. The mapping is reversible by re-deriving the enum from the four subcategory slugs if a rollback is ever needed.
+
+> **Current environment:** no migrations are applied on the Supabase project yet, so this backfill is expected to be a **no-op** today. It is specified anyway because the M1 migrations must create the final schema from the start and any later environment must migrate safely.
 
 ---
 
@@ -371,8 +486,8 @@ create unique index orders_one_txn  on orders (payment_method_id, transaction_id
 ### 6.1 Purchase flow (happy path)
 
 ```
-Browse /workflow | /ebook | /course | /offer
-  → Product detail (/product/[slug])
+Browse Home → /digital-assets | /ebooks (search, subcategory, price filters, sort)
+  → Product detail (/product/[slug])        [or Home featured offer → product detail]
   → Buy Now → /checkout/[slug]
       ├─ (server) create/reuse awaiting_payment order → show order_no
       ├─ choose payment method → read IBAN instructions → copy IBAN + order_no
@@ -412,6 +527,26 @@ Checkout opened → awaiting_payment order + uploaded proof file
   → logged-in user sees "Awaiting payment · Complete payment" in /account until purged
 ```
 
+### 6.5 Admin adds a subcategory (no deploy)
+
+```
+/admin/categories → New subcategory under a chosen root
+  → name + slug + description + sort_order + is_active
+  → save (server action + DB validate: parent is a root, depth 2, unique slug, unique name in root)
+  → appears immediately in that root's listing filter and in the product form (no deploy, no cache purge)
+  → admin assigns products via the product form (root → subcategory)
+```
+
+### 6.6 Admin deactivates a subcategory
+
+```
+/admin/categories → toggle is_active off
+  → confirmation states how many published products will be hidden
+  → subcategory disappears from customer filters and from the product form (new assignments)
+  → its products leave the listings and /product/[slug] returns 404
+  → products keep category_id (nothing deleted or reassigned); reactivating restores everything
+```
+
 ---
 
 ## 7. Non-Functional Requirements
@@ -420,6 +555,7 @@ Checkout opened → awaiting_payment order + uploaded proof file
 |---|---|
 | Responsive | Fully usable 360 px → 1440 px; grids collapse to one column on mobile |
 | Performance | Cover images pre-resized to **max 1200 px wide, WebP** at admin upload; served with `next/image` **unoptimized** (or a plain `<img>`) — **no Next.js runtime image optimizer on this host**; lean first-load JS; Lighthouse ≥ 85 on product pages |
+| Catalog queries | Listings, search and filters execute **server-side** as one indexed query against `products_public` (no per-card queries, no client-side fetching); `products` is indexed on `(category_id, status, created_at desc, id)` and `(status, created_at desc)`; expected result sets < 100 products (FR-1.10), so filtering must stay well inside the 1 vCPU / 120-second budget |
 | Host resources | **1 GB RAM · 1 vCPU · 10 GB disk · max 40 processes · 100 GB/month bandwidth · Singapore** — no file bytes streamed through Node (`/api/download` redirects only), sharp runs `concurrency(1)`, hourly work is batched and well under the 120-second timeout, and the 10 GB disk holds the application only (customer files live in Supabase Storage) |
 | Accessibility | Semantic HTML, labelled fields, visible focus, alt text |
 | Uploads | Direct-to-storage signed upload URLs for **all** uploads — screenshots (S2), admin product files (≤ 50 MB) and cover images; the Next.js server receives only storage paths; magic-byte sniffing + EXIF strip for screenshots; sharp runs with `limitInputPixels`, `concurrency(1)`, `cache(false)`; `serverActions.bodySizeLimit` stays at the default — **no file bytes transit server actions** |
@@ -459,20 +595,27 @@ Hard constraints the spec enforces from day one:
 
 ### Assumptions
 
-1. **No separate homepage** — `/` renders the Workflow page directly (HTTP 200).
+1. **Home is an independent page** at `/` (HTTP 200) — it never renders a listing page. Primary navigation is exactly **five** items: Home · Digital Assets · Ebooks · About · Contact.
 2. **No cart** — one product per order.
-3. Only one published Offer at a time (partial unique index enforces it).
-4. One deliverable file per product (bundles = one ZIP, ≤ 50 MB).
+3. **Catalog is data-driven:** the two root categories (Digital Assets, Ebooks) are fixed and seeded; every subcategory is admin-managed data (FR-6.8) that reaches the storefront filters and the product form **without a code change or deployment**.
+4. **One product = one primary subcategory.** Maximum category depth is 2 (root → subcategory); subcategories never become primary navigation items and never get their own route in v1.
 5. The 24-hour clock is a **manual team process commitment from submission** — there is **no automated delivery scheduler**; E3 is sent when an admin approves. The app supports the promise with the >20h admin highlight. Hourly **maintenance** work only — abandoned-order cleanup, orphan uploads, failed E3/E4 retries — runs via `/api/cron/hourly`, triggered by a scheduled GitHub Actions workflow; it never initiates a first delivery.
 6. Supabase **Free** at launch with the caps/risks of §8; Resend **Free** (~20 orders/day).
 7. Domain is **`digiaura.digital`** *(confirmed)*; Resend domain verification + SPF/DKIM/DMARC done before launch.
 8. Hostinger **managed Node.js hosting builds and serves the app itself** (GitHub deploy primary: Hostinger installs dependencies, runs the build script, and starts the Next.js standalone server; a CI-built `.zip` is a fallback only if Hostinger accepts prebuilt output — verify in T0.3). **Node 22 LTS** (`engines`) and **Next.js 16.x** (`output: "standalone"` in `next.config.ts`) are pinned; if the Turbopack build fails on Hostinger, the documented fallback is `next build --webpack`. The exact **startup command and deployment directory** are documented and verified in T0.3/T0.9. Runtime constraints: **one long-running Node process per site, 120-second request timeout, no inbound WebSockets, no always-running background workers**. Current plan resources: **1 GB RAM, 1 vCPU, 10 GB disk, max 40 processes, 100 GB/month bandwidth, Singapore** (PHP workers 20 — not applicable to Node.js); see R1.
 9. Customer support is handled by email (support address in all templates and footer).
 10. Admin provisioning is a manual script run by the team (no self-serve admin registration).
+11. **At most one published featured offer** at a time (`products.is_featured_offer` + partial unique index). The offer is a normal product with a compare-at price — not a separate category, table or payment flow.
+12. One deliverable file per product (bundles = one ZIP, ≤ 50 MB).
 
 ### Out of scope (v1)
 
 - Online card/crypto gateways, cart, coupons, subscriptions
+- **Multi-category products** (one product in several subcategories), **category landing pages / per-subcategory routes**, and category depth beyond 2 (root → subcategory)
+- **Offer scheduling** (start/end dates), offer-specific coupons, countdown timers
+- **Course/LMS features:** video hosting or streaming, lessons, progress tracking, certificates
+- **Contact form / ticketing** — `/contact` is an informational page in v1
+- **Catalog pagination** until the 100-product trigger of FR-1.10; full-text search / typo tolerance (search is `ilike` substring matching in v1)
 - Refund processing automation, multi-currency, multi-language, tax/VAT
 - Reviews, wishlist, affiliates, blog, mobile apps, push notifications
 - Automated 24-hour **delivery** scheduler/cron (delivery is approval-triggered; the hourly maintenance job only cleans up and retries — it never sends a first delivery)
@@ -482,14 +625,26 @@ Hard constraints the spec enforces from day one:
 
 ## 10. Seed Catalog (initial content)
 
-| Category | Seed items | Suggested price |
-|---|---|---|
-| Workflow | 2 AI automations (e.g. "Lead Follow-up Automation", "Content Repurposing Workflow") | $29 – $49 |
-| E-book | 1–2 e-books | $12 – $19 |
-| Course | 1 course | $99 – $149 |
-| Offer | 1 bundle (course + e-book) | sale $79 / was $149 |
+**Root categories (seeded, immutable in v1):** `Digital Assets` (`digital-assets`) · `Ebooks` (`ebooks`).
 
-Seed files are placeholder PDFs ≤ 50 MB; admin replaces them with real deliverables before launch.
+**Subcategories seeded under Digital Assets** — admin-managed from day one; this list is initial data, **not** a hardcoded enum:
+
+`design-assets` · `mockups` · `psds` · `pngs` · `templates` · `icons` · `fonts` · `textures` · `text-effects` · `plugins` · `ai-tools` · `ai-workflows` · `tutorials-guides` · `courses` · `other-digital-resources`
+
+**Subcategories seeded under Ebooks:**
+
+`ai-technology` · `graphic-design` · `business-entrepreneurship` · `digital-marketing` · `youtube-content-creation` · `personal-development-habits` · `other-ebooks`
+
+All seeded subcategories are `is_active = true` with `sort_order` following the order above.
+
+| Root | Subcategory | Seed items | Suggested price |
+|---|---|---|---|
+| Digital Assets | AI Workflows | 2 AI automations (e.g. "Lead Follow-up Automation", "Content Repurposing Workflow") | $29 – $49 |
+| Digital Assets | Courses | 1 course | $99 – $149 |
+| Ebooks | Other Educational Ebooks | 1–2 e-books | $12 – $19 |
+| Digital Assets | Other Digital Resources | 1 bundle (course + e-book) marked **`is_featured_offer = true`**, compare-at $149 → sale $79 | $79 |
+
+Seed files are placeholder PDFs ≤ 50 MB; the admin replaces them with real deliverables before launch. Seeded subcategories without products simply render the empty state. Home shows the featured offer plus the newest 8 published products (FR-2.1).
 
 ---
 
@@ -507,24 +662,43 @@ Seed files are placeholder PDFs ≤ 50 MB; admin replaces them with real deliver
 | R8 | Resend Free limits (100/day) | ~20 orders/day ceiling (≥4 emails/order + resends/resets); 70–80 % alert → upgrade path documented (FR-7.4) |
 | R9 | Hostinger proxy body-size limits | Direct-to-storage uploads bypass the proxy (S2) |
 | R10 | Legal wording unreviewed | Draft Terms/Privacy/Refund pages shipped; **counsel review required before launch** |
+| R11 | **Catalog migration** (v1.4 enum → `categories`): mis-mapped products, orphaned rows, or a column dropped while something still reads it | Single-transaction migration (§5.1) with an explicit mapping table and `raise exception` on unmapped rows; `category_id` added nullable → backfilled → `not null`; legacy constraints/indexes dropped only after verification; order snapshots and download tokens untouched; rehearsed on the staging Supabase project (no migrations are applied in production yet) |
+| R12 | **Filter/search cost** on 1 vCPU / 1 GB RAM — arbitrary `q`, price and sort combinations could scan `products` on every request | Indexed queries on `(category_id, status, created_at)` and `(status, created_at)`; one `products_public` query per page (no N+1); `ilike` over a catalog expected < 100 rows; input length caps; pagination deferred only until the 100-product trigger (FR-1.10); timings observed during T0.9 and the M7 smoke test |
+| R13 | **Category deactivation hides products** — an admin switches a subcategory off and its published products vanish from the storefront | Confirmation dialog states how many published products will be hidden; products keep `category_id` (nothing deleted or reassigned); reactivation restores them immediately; behaviour documented in the ops runbook and the admin UI |
 
 ---
 
 ## 12. Acceptance Criteria (v1 sign-off)
 
-1. All four nav pages render with seeded products; drafts/archived hidden; empty states shown when applicable; `/` renders Workflow (200).
-2. **Checkout:** pre-created `awaiting_payment` order displays `order_no` as bank reference; OTP required; Turnstile active; exact-USD notice visible; 6 MB screenshot **rejected**; 5 MB screenshot accepted after magic-byte check.
-3. **M1 test:** an account registered with an admin email **cannot** reach `/admin` (no role in `app_metadata`) and is blocked at checkout; a non-allowlisted user with a forged/absent role gets 403 in middleware **and** in server actions; admin login enforces MFA.
-4. **M2 test:** a customer JWT calling Supabase REST **cannot** insert an order or update `status`/`amount_usd` of any order (403); public anon key cannot read `payment-proofs`/`products` objects.
-5. **Double-submit test:** two rapid submits of the same checkout produce exactly one `pending` order.
-6. **Resend-failure test:** order still becomes `pending` when Resend errors; error visible in admin UI; Resend button succeeds on retry.
-7. Admin (role + MFA) can view the screenshot, approve → E3 with a **working** download link; reject → E4 with reason; two simultaneous reviews resolve to exactly one outcome (race test).
-8. **Duplicate txn test:** reusing a `(payment_method_id, transaction_id)` on a pending/approved order is blocked and warned in admin.
-9. `/account` shows correct statuses (incl. awaiting-payment with purge after 48h); Download works; password change works.
-10. Products and payment methods fully manageable from admin UI (offer uniqueness enforced; archive-not-delete with orders).
-11. E-mails E0–E5 verified end-to-end with `digiaura.digital` domain (SPF/DKIM/DMARC pass); Supabase password reset arrives via custom SMTP.
-12. SEO/noindex/robots/sitemap present; legal pages live; responsive on mobile and desktop; English/USD throughout.
-13. Deployed on Hostinger with Supabase Cloud, custom domain live, HTTPS enabled — **and the T0.9 deployment checks pass on the real host: production build, application startup, standalone deployment (documented startup command + deployment directory), RAM under 1 GB, simultaneous customer/admin requests, a complete 5 MB screenshot upload, no unexpected Node.js restarts, and observed 40-process-limit behaviour.**
+1. **Navigation:** exactly **five** primary nav items, in the fixed order Home · Digital Assets · Ebooks · About · Contact — no Offer, Workflow, Course or per-subcategory item.
+2. **Home:** `/` returns 200 and renders the brand introduction, the featured offer (when published) and the newest 8 published products; it does **not** render a listing page.
+3. **Digital Assets listing:** `/digital-assets` shows only published products whose root category is Digital Assets; Ebooks products, drafts and archived products never appear.
+4. **Ebooks listing:** `/ebooks` shows only published Ebooks products.
+5. **Search / filter / sort:** search matches title, tagline and description; the subcategory filter, the min/max price filter and `newest` / `price-asc` / `price-desc` sorting each return the expected, correctly ordered result set from real database data.
+6. **Combined filters:** search + subcategory + price + sort applied together return the intersection; the state lives in the URL and survives reload and back/forward navigation.
+7. **Product cards:** every card shows one cover image, the title, the short tagline and the USD price (compare-at price struck through when set).
+8. **Card → detail:** clicking a card opens `/product/[slug]` for that product, for both roots.
+9. **Buy Now:** the detail page's Buy Now opens `/checkout/[slug]` and the existing pre-created-order checkout still runs.
+10. **Admin products:** an admin can create and edit a product with cover image, title, auto-generated unique slug, tagline, full description, USD price, main category, subcategory, deliverable file, and save as draft or publish; a duplicate slug is rejected or resolved with a suffix.
+11. **Admin categories:** an admin can create, edit, reorder and activate/deactivate a subcategory **without a code change or deployment**, and it appears in the relevant customer filter and in the product form on the next request.
+12. **Dependent subcategories:** the product form's subcategory options change with the selected main category, and the server rejects a subcategory that does not belong to it.
+13. **Inactive categories:** a deactivated subcategory disappears from customer filters; its products leave the listings and `/product/[slug]` returns 404; reactivating restores them; products never lose their `category_id`.
+14. **Migration integrity:** after the backfill every product has a `category_id` pointing at a subcategory; product count, orders, `product_title` / `amount_usd` snapshots and download tokens are unchanged; the legacy `category` column, its CHECK constraint and its two indexes are gone.
+15. **Courses:** Courses appear under Digital Assets (listing and filter) and are still delivered as a single downloadable file — no LMS behaviour.
+16. **Featured offer:** the single published featured offer appears on Home with its compare-at price and no Offer nav item; publishing a second one unpublishes the first in the same transaction; `/offer` 301-redirects to `/`; the empty state appears when none is published.
+17. **Existing flows unaffected:**
+    - (a) **Checkout:** the pre-created `awaiting_payment` order displays `order_no` as the bank reference; OTP required; Turnstile active; exact-USD notice visible; a 6 MB screenshot is **rejected** and a 5 MB screenshot is accepted after the magic-byte check.
+    - (b) **M1 test:** an account registered with an admin email **cannot** reach `/admin` (no role in `app_metadata`) and is blocked at checkout; a non-allowlisted user with a forged/absent role gets 403 in middleware **and** in server actions; admin login enforces MFA.
+    - (c) **M2 test:** a customer JWT calling Supabase REST **cannot** insert an order or update `status`/`amount_usd` of any order (403); the anon key cannot read `payment-proofs`/`products` objects.
+    - (d) **Double-submit test:** two rapid submits of the same checkout produce exactly one `pending` order.
+    - (e) **Resend-failure test:** the order still becomes `pending` when Resend errors; the error is visible in the admin UI and the Resend button succeeds on retry.
+    - (f) **Review test:** admin (role + MFA) can view the screenshot, approve → E3 with a **working** download link, reject → E4 with reason; two simultaneous reviews resolve to exactly one outcome.
+    - (g) **Duplicate txn test:** reusing a `(payment_method_id, transaction_id)` on a pending/approved order is blocked and warned in admin.
+    - (h) `/account` shows correct statuses (including awaiting-payment with 48h purge); Download works; password change works.
+18. **Legacy routes:** `/workflow` → `/digital-assets`, `/ebook` → `/ebooks`, `/course` → `/digital-assets?subcategory=courses`, `/offer` → `/` — all **301**, none 404.
+19. **Responsive + host limits:** the storefront (including listings with filters applied) is usable from 360 px to 1440 px and stays inside the Hostinger limits of R1 — single Node process, RAM under 1 GB under normal load, redirect-only downloads, no background workers.
+20. **Email:** E0–E5 verified end-to-end with the `digiaura.digital` domain (SPF/DKIM/DMARC pass); Supabase password reset arrives via custom SMTP.
+21. **SEO + deployment:** sitemap includes the five pages and published products; robots/noindex correct; legal pages live; English/USD throughout; deployed on Hostinger with Supabase Cloud, custom domain and HTTPS — and the **T0.9 deployment checks pass on the real host**: production build, application startup, standalone deployment (documented startup command + deployment directory), RAM under 1 GB, simultaneous customer/admin requests, a complete 5 MB screenshot upload, no unexpected Node.js restarts, and observed 40-process-limit behaviour.
 
 ---
 
@@ -561,6 +735,7 @@ create trigger on_auth_user_created
 -- ═══════════════════════════════════════════════════════════════════
 alter table profiles      enable row level security;
 alter table products      enable row level security;
+alter table categories    enable row level security;
 alter table payment_methods enable row level security;
 alter table orders        enable row level security;
 
@@ -577,9 +752,22 @@ create policy profiles_update_own on profiles
 create policy orders_select_own on orders
   for select using (auth.uid() = user_id);
 
--- products: public read of published rows only
+-- products: public read of published rows in ACTIVE subcategories only (v1.5)
 create policy products_public_read on products
-  for select using (status = 'published');
+  for select using (
+    status = 'published'
+    and exists (
+      select 1 from categories c
+       where c.id = products.category_id and c.is_active
+    )
+  );
+-- (no write policies — service role only)
+
+-- categories: public read of the whole tree (storefront metadata used for filters and
+-- for joining a product to its root/subcategory). Inactive rows are filtered by the
+-- query layer, not hidden here, so product joins never lose their category (FR-6.8).
+create policy categories_public_read on categories
+  for select using (true);
 -- (no write policies — service role only)
 
 -- payment_methods: public read of active rows only
@@ -659,8 +847,123 @@ create policy payment_logos_public_read on storage.objects
 --     const role = (await supabase.auth.getUser()).data.user?.app_metadata?.role
 --     if (role !== 'admin') → 403     // in proxy/middleware AND server actions
 --   + MFA (TOTP) enrollment enforced at first admin login.
+
+-- ═══════════════════════════════════════════════════════════════════
+-- 8. Categories (v1.5): guards, public view, migration order
+-- ═══════════════════════════════════════════════════════════════════
+
+-- 8a. Depth limit (root → subcategory) + immutable roots
+create or replace function public.categories_guard()
+returns trigger
+language plpgsql
+as $$
+declare
+  parent_parent uuid;
+begin
+  if tg_op = 'DELETE' then
+    if old.parent_id is null then
+      raise exception 'root categories cannot be deleted';
+    end if;
+    return old;
+  end if;
+
+  if new.parent_id is null then
+    if tg_op = 'UPDATE' then
+      if old.parent_id is not null then
+        raise exception 'a subcategory cannot be promoted to a root';
+      end if;
+      if new.name <> old.name or new.slug <> old.slug then
+        raise exception 'root categories are fixed in v1 (name and slug are not editable)';
+      end if;
+    end if;
+    return new;
+  end if;
+
+  select c.parent_id into parent_parent
+    from public.categories c where c.id = new.parent_id;
+  if not found then
+    raise exception 'parent category % does not exist', new.parent_id;
+  end if;
+  if parent_parent is not null then
+    raise exception 'maximum category depth is 2 (root -> subcategory)';
+  end if;
+
+  return new;
+end;
+$$;
+
+create trigger categories_guard_trg
+  before insert or update or delete on categories
+  for each row execute function public.categories_guard();
+
+-- 8b. A product may only reference a subcategory, never a root (FR-6.8)
+create or replace function public.products_category_guard()
+returns trigger
+language plpgsql
+as $$
+declare
+  is_root boolean;
+begin
+  select (c.parent_id is null) into is_root
+    from public.categories c where c.id = new.category_id;
+  if not found then
+    raise exception 'category % does not exist', new.category_id;
+  end if;
+  if is_root then
+    raise exception 'products must belong to a subcategory, not a root category';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger products_category_guard_trg
+  before insert or update of category_id on products
+  for each row execute function public.products_category_guard();
+
+-- 8c. Public read model — one query gives product + subcategory + root category
+--     (security_invoker keeps the caller's RLS in force: published + active only)
+create view public.products_public
+with (security_invoker = true) as
+select
+  p.id, p.title, p.slug, p.tagline, p.description,
+  p.price_usd, p.compare_at_price_usd, p.cover_image_path,
+  p.is_featured_offer, p.status, p.created_at,
+  sub.id     as subcategory_id,
+  sub.name   as subcategory_name,
+  sub.slug   as subcategory_slug,
+  root.id    as root_category_id,
+  root.name  as root_category_name,
+  root.slug  as root_category_slug
+from public.products p
+join public.categories sub  on sub.id  = p.category_id
+join public.categories root on root.id = sub.parent_id
+where p.status = 'published'
+  and sub.is_active;
+
+grant select on public.products_public to anon, authenticated;
+
+-- 8d. Migration order (§5.1) — one transaction, before the legacy column is dropped:
+--   1. create table categories; seed the two roots + §10 subcategories
+--   2. alter table products add column category_id uuid references categories(id) on delete restrict;
+--      alter table products add column is_featured_offer boolean not null default false;
+--   3. update products p set category_id = c.id from categories c
+--        where c.slug = case p.category
+--          when 'workflow' then 'ai-workflows'
+--          when 'course'   then 'courses'
+--          when 'ebook'    then 'other-ebooks'
+--          when 'offer'    then 'other-digital-resources' end;
+--      → if any row is still null: raise exception (no silent bucket)
+--   4. update products set is_featured_offer = true
+--        where category = 'offer' and status = 'published';   -- old index proved ≤ 1
+--   5. alter table products alter column category_id set not null;
+--   6. alter table products drop constraint products_category_check;
+--      drop index products_listing_idx;
+--      drop index products_one_published_offer;
+--      alter table products drop column category;
+--   7. create the v1.5 indexes (§5) + view + triggers above
+--   Orders are untouched: they reference product_id and keep their own title/price snapshots.
 ```
 
 ---
 
-*End of specification v1.4. Next artifact after approval: `plan.md` (implementation plan), then `task.md` (task breakdown).*
+*End of specification v1.5. Next artifact after approval: `plan.md` (implementation plan), then `task.md` (task breakdown).*
