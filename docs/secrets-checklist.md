@@ -33,6 +33,7 @@ Last updated: 2026-12-16
 | Item | Verified value |
 |---|---|
 | Plan resources (hPanel, 2026-12-16) | Disk **10 GB** · RAM **1024 MB** · CPU **1 core** · **Inodes 200 000** · Addons/Websites **1** · Max processes **40** · PHP workers **20** (not used by Node.js) · Bandwidth **100 GB** |
+| Server | `server1099` · location **Asia (Singapore)** ✔ (backups: India, Mumbai) |
 | Nameservers | `artemis.dns-parking.com`, `hermes.dns-parking.com` (Hostinger DNS — authoritative) |
 | A records (`digiaura.digital`) | `145.79.29.77`, `145.79.24.206` |
 | AAAA records | `2a02:4780:60:364c:f9d2:ae7d:72cd:2b17`, `2a02:4780:5f:281d:b318:9cc7:8367:fd52` |
@@ -41,21 +42,21 @@ Last updated: 2026-12-16
 | SPF (TXT) | `v=spf1 include:_spf.mail.hostinger.com ~all` |
 | DMARC (TXT `_dmarc`) | `v=DMARC1; p=none` |
 | Current response | `https://digiaura.digital` and `https://www.digiaura.digital` → **200**, `server: hcdn`, title `Coming Soon \| We'll Be Back Shortly` (Hostinger default parking page) |
+| Web app support (hPanel) | Node.js **24.x, 22.x, 20.x, 18.x** (→ **22 LTS available**, T0.3 partial) · frameworks incl. **Next.js** (frontend + backend) · package managers **npm (default)**, yarn, pnpm, bun · FTP upload path `public_html` (not used by the GitHub deploy path) |
 
 **DNS checks run 2026-12-16** by public resolution from the local machine (NS/A/AAAA/CNAME/MX/TXT/DMARC as above). DNS is delegated to Hostinger and propagating correctly; the site is serving the default Hostinger placeholder, not an application.
 
 **Not yet verified (needs hPanel):**
 
-- That the **Node.js application is mapped** to `digiaura.digital` (app created, domain attached, app running) — currently only a "Coming Soon" page is served.
-- **Server location** (Singapore) — not exposed in the plan summary the owner supplied; confirm in hPanel.
-- Node version, startup command, deployment directory, GitHub deploy, cron (T0.3).
+- **No Node.js application exists yet** (owner-confirmed 2026-12-16): the site is the default "Coming Soon" website, so "the Node.js application is mapped to the domain" is **not** satisfied. Creating the app + attaching `digiaura.digital` is the remaining T0.2 step (and the start of the T0.9 spike).
+- Node version setting, startup command, deployment directory, GitHub deploy wiring, `.zip` acceptance, cron availability (T0.3).
 
 **Two facts that differ from earlier assumptions (worth a doc update):**
 
 1. **Inodes 200 000** — `node_modules` + `.next` on a shared plan can consume tens of thousands of inodes; disk/inode headroom is now an explicit T0.9 evidence item.
 2. **Addons/Websites = 1** — no second Hostinger site is available, so **PR previews / a separate Hostinger staging site are not possible**; `plan.md` §Environments already hedges this ("only if they do not count against the one-site limit (verify)"). Resolution: test locally + the single site on its temporary URL before DNS cutover.
 
-**T0.2 status:** plan ✔, DNS ✔ — **open** until the Node.js app mapping (and Singapore location) is confirmed in hPanel.
+**T0.2 status:** plan ✔ · **location Singapore ✔** · DNS ✔ — **open** only until the Node.js application is created and mapped to `digiaura.digital` (that also unblocks T0.3 and T0.9).
 
 ## Other services
 
