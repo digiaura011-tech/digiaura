@@ -5,7 +5,7 @@
 > Local values live in `.env.local` (gitignored). Production values go into Hostinger
 > hPanel **before the first build** (`NEXT_PUBLIC_*` are inlined at build time).
 
-Last updated: 2026-12-16
+Last updated: 2026-12-17
 
 ## Supabase Cloud (T0.1)
 
@@ -48,62 +48,73 @@ Last updated: 2026-12-16
 
 **Not yet verified (needs hPanel):**
 
-- **No Node.js application exists yet** (owner-confirmed 2026-12-16): the site is the default "Coming Soon" website, so "the Node.js application is mapped to the domain" is **not** satisfied. Creating the app + attaching `digiaura.digital` is the remaining T0.2 step (and the start of the T0.9 spike).
-- Node version setting, startup command, deployment directory, GitHub deploy wiring, `.zip` acceptance, cron availability (T0.3).
+- **No Node.js application exists yet** (owner-confirmed 2026-12-16): the site is the default "Coming Soon" website, so "the Node.js application is mapped to the domain" is **not** satisfied. Creating the app + attaching `digiaura.digital` is deferred to the **first real deploy (T8.1)** because the T0.9 spike was waived on 2026-12-17.
+- Node version setting, startup command, deployment directory, GitHub deploy wiring, `.zip` acceptance, cron availability **on the real app** (T8.1).
 
 **Two facts that differ from earlier assumptions (worth a doc update):**
 
-1. **Inodes 200 000** — `node_modules` + `.next` on a shared plan can consume tens of thousands of inodes; disk/inode headroom is now an explicit T0.9 evidence item.
+1. **Inodes 200 000** — `node_modules` + `.next` on a shared plan can consume tens of thousands of inodes; disk/inode headroom is now an explicit T8.1 evidence item.
 2. **Addons/Websites = 1** — no second Hostinger site is available, so **PR previews / a separate Hostinger staging site are not possible**; `plan.md` §Environments already hedges this ("only if they do not count against the one-site limit (verify)"). Resolution: test locally + the single site on its temporary URL before DNS cutover.
 
-**T0.2 status:** plan ✔ · **location Singapore ✔** · DNS ✔ — **open** only until the Node.js application is created and mapped to `digiaura.digital` (that also unblocks T0.3 and T0.9).
+**T0.2 status:** plan ✔ · **location Singapore ✔** · DNS ✔ — **open** only until the Node.js application is created and mapped to `digiaura.digital` on the first real deploy (T8.1).
 
-## Deployment spike app (T0.9 — gates M1)
+## Deployment spike (T0.9 — WAIVED by owner, 2026-12-17)
 
-| Item | Value / status |
-|---|---|
-| Branch | **`spike/t0.9`** (commit `1c2ff93`), pushed to `origin`; **never merged into `main`** |
-| Stack | Next **16.5.2** · React **19.3.1** · sharp **0.35.6** · `engines.node = "22.x"` · `output: "standalone"` · `images.unoptimized` |
-| Hostinger settings | Build `npm run build` · Start `node .next/standalone/server.js` · Node **22.x** · root `/` · domain `digiaura.digital` |
-| Evidence routes | `/api/health` (startup, pid, RAM, uptime) · `/api/ip` (`x-forwarded-for`) · `/api/env` (runtime env, `SPIKE_ENV_CHECK`) · `/api/sharp` · `/api/upload-url` + `/api/verify-upload` (5 MB direct-to-Storage then sharp) |
-
-**Finding recorded in the spike build:** `output: "standalone"` does **not** copy
+**Finding recorded in the spike build (kept for T8.1):** `output: "standalone"` does **not** copy
 `.next/static` or `public` next to `server.js`, so the spike's build runs
 `scripts/copy-static.mjs` after `next build`. Without that copy the standalone server
 returns HTML with no CSS/JS — this is the concrete reason T8.2 lists a copy step for
 the fallback path, and it must be applied on the primary GitHub-deploy path too.
 
 **Local build is blocked on this workstation** (2026-12-16): the Windows Application
-Control policy blocks `@next/swc-win32-x64-msvc`, so `next build` cannot run locally.
-`tsc --noEmit` passes and the sharp probe works (`sharp=0.35.6`, `vips=8.18.8`).
-Consequence: **the first real production build is Hostinger's** — budget a build
-iteration or two and keep CI (T1.12) as the early-warning build.
+Control policy blocks `@next/swc-win32-x64-msvc` and native rollup/rolldown bindings, so
+`next build` cannot run locally. `tsc --noEmit` passes and the sharp probe works
+(`sharp=0.35.6`, `vips=8.18.8`). Consequence: **the first real production build is
+Hostinger's** — budget a build iteration or two and keep CI (T1.12) as the early-warning
+build. For local unit tests only, dev dependencies pin `vitest@4.1.12` + `vite@7.3.1`
+with the `rollup` npm alias `@rollup/wasm-node@4.71.1` (avoids the blocked native
+bindings on this workstation; CI uses the same lockfile).
 
 **Temp storage bucket (spike only):** `spike-test` (private, 10 MB limit) was created
-2026-12-16 so item (f) can be proven; the signed-upload round trip was verified from
-the workstation (5 MiB `PUT` to the signed URL → `200`, object read back 5 242 880 B).
-**Delete this bucket once T0.9 evidence is recorded** — production buckets come from
-migration `0001`.
+2026-12-16; the signed-upload round trip was verified from the workstation (5 MiB `PUT`
+to a signed URL → `200`, object read back 5 242 880 B). **Delete this bucket** —
+production buckets (`payment-proofs`, `products`, `product-images`, `payment-logos`)
+come from migration `0003_storage.sql`.
 
-**Env vars for the spike app in hPanel** (set **before** the first build —
-`NEXT_PUBLIC_*` are inlined at build time): `NEXT_PUBLIC_SUPABASE_URL`,
-`NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`,
-`NEXT_PUBLIC_SITE_URL=https://digiaura.digital`, and the throwaway
-`SPIKE_ENV_CHECK=dg-aura-t09-ok` (proves runtime env access; removed afterwards).
+**T0.9 status: WAIVED by owner (2026-12-17).** Host checks (a)–(i), runtime env var and
+real client IP are recorded on the real app at T8.1. The merged spike code was reverted
+from `main` by revert commit `2078f8e`; remote + local `spike/t0.9` branches deleted
+(GitHub PR history #1–#3 retained, no history rewrite).
 
-**T0.9 status:** spike app ready and pushed — **open** until the Hostinger build,
-startup and checks (a)–(i) pass and are recorded here.
+## M1 local development configuration (2026-12-17)
+
+Local-only values live in `.env.local` (gitignored, never committed):
+
+- Supabase Cloud URL + **publishable** key (`NEXT_PUBLIC_SUPABASE_ANON_KEY`) + **secret**
+  key (`SUPABASE_SERVICE_ROLE_KEY`) already present from T0.1.
+- Appended: `RESEND_FROM_EMAIL` = `DG AURA <orders@digiaura.digital>`,
+  `ADMIN_EMAILS` = repo owner email (`digiaura011@gmail.com`), `NEXT_PUBLIC_SITE_URL` =
+  `https://digiaura.digital`, **Cloudflare Turnstile test keys** (always-pass test
+  site/secret keys), three freshly generated 32-byte hex secrets (`CRON_SECRET`,
+  `OTP_HMAC_SECRET`, `COOKIE_SECRET`), and `EMAIL_DEV_MODE=true` (no Resend API key yet).
+- `.env.example` documents all 15 variables; `lib/env.ts` validates them with zod at
+  boot (`instrumentation.ts`).
+- Local verification: `npm run lint` ✔ · `npm run typecheck` ✔ · `npm test` → 3 files /
+  31 unit tests passing (env, authorization, rate limits). Local RLS test run and
+  `next build` are delegated to the GitHub Actions CI workflow
+  (`.github/workflows/ci.yml`) because this workstation has no Docker/Supabase CLI and
+  blocks SWC.
 
 ## Other services
 
 | Task | Service | Status |
 |---|---|---|
-| T0.2 / T0.3 | Hostinger hosting (plan, DNS, Node.js app mapping, startup command, deployment directory) | Plan + DNS verified; Node.js app mapping pending (hPanel) |
-| T0.4 | Resend (domain `digiaura.digital`, SPF/DKIM/DMARC, API key, SMTP credentials) | Pending |
-| T0.5 | Cloudflare Turnstile (site key + secret) | Pending |
-| T0.8 | Resend test sender / dev-mode sending | Pending |
-| T0.9 | Deployment spike on Hostinger (**gates M1**) | Spike app ready on `spike/t0.9`; Hostinger build + checks pending |
-| — | `CRON_SECRET`, `OTP_HMAC_SECRET`, `COOKIE_SECRET`, `EMAIL_DEV_MODE` | Pending (generate at implementation time; `EMAIL_DEV_MODE=true` locally only) |
+| T0.2 / T0.3 | Hostinger hosting (plan, DNS, Node.js app mapping, startup command, deployment directory) | Plan + DNS verified; Node.js app mapping + host settings verified on first deploy (T8.1) |
+| T0.4 | Resend (domain `digiaura.digital`, SPF/DKIM/DMARC, API key, SMTP credentials) | Pending owner input (API key + SMTP credentials + DNS records) |
+| T0.5 | Cloudflare Turnstile (site key + secret) | Pending owner input (production keys; local dev uses always-pass test keys) |
+| T0.8 | Resend test sender / dev-mode sending | Pending (T0.4); local dev uses `EMAIL_DEV_MODE=true` |
+| T0.9 | Deployment spike on Hostinger | **WAIVED by owner 2026-12-17**; checks moved to T8.1 |
+| — | `CRON_SECRET`, `OTP_HMAC_SECRET`, `COOKIE_SECRET`, `EMAIL_DEV_MODE` | Generated in `.env.local` for local dev only; production values still to be set in Hostinger hPanel at T8.1 (generate fresh, never reuse local values) |
 
 ## Production environment variables (Hostinger hPanel)
 
