@@ -27,8 +27,8 @@ Rules:
 
 - **Do not implement anything that is not in `specs.md`/`plan.md`.** If a change is
   genuinely required, update the documents first, then the code.
-- **Documentation is versioned**: `specs.md` (currently **v1.5**), `plan.md` (**v1.3**)
-  and `task.md` (**v1.5**). Every edit gets a revision-history entry and the
+- **Documentation is versioned**: `specs.md` (currently **v1.5.1**), `plan.md` (**v1.4**)
+  and `task.md` (**v1.6**). Every edit gets a revision-history entry and the
   cross-references/versions are updated together.
 - Keep traceability consistent: AC-1…AC-21 in `specs.md` §12 map to plan phases
   (`plan.md` §5) and tasks (`task.md` traceability table).
@@ -37,17 +37,17 @@ Rules:
 
 ## Current status
 
-- Documentation: `specs.md` is **v1.5**. `plan.md` (v1.3) and `task.md` (v1.5)
-  still reference specs v1.4 / AC-1…AC-13 and the old four-page nav — reconciling
-  them with specs v1.5 is the next docs task. Do not implement v1.5 features
-  (listings/filters, categories admin, Home) until that pass is done.
+- `specs.md` v1.5.1, `plan.md` v1.4 and `task.md` v1.6 are aligned (five-page
+  storefront, data-driven categories, AC-1…AC-21).
 - **M0 (accounts/infrastructure) is in progress** — T0.1 done (Supabase Free, keys
-  verified); T0.2 partly evidenced (plan + DNS verified, Node.js app mapping pending);
-  T0.9 spike app (branch `spike/t0.9`) is merged to `main` as `SPIKE.md` +
-  `app/api/*` verification routes and waits for the Hostinger Web App to be created in
-  hPanel. All other tasks open. Evidence lives in `docs/secrets-checklist.md`.
-- **M1 is hard-gated on T0.9** (Hostinger deployment spike). Do not start the
-  foundation until T0.9 passes on the real host.
+  verified); T0.2 partly evidenced (plan + DNS verified, Node.js app mapping deferred
+  to first deploy/M8); T0.3 partly evidenced; T0.6 done (`.env.example` complete);
+  **T0.9 deployment spike waived by owner (2026-12-17)** — its checks are recorded on
+  the real app at first deploy/M8 (T8.1). T0.4 Resend and T0.5 Turnstile keys are
+  pending owner input. Evidence lives in `docs/secrets-checklist.md`.
+- **M1 (foundation + database) has started** — no longer gated on T0.9. Work in task
+  order: remove T0.9 spike leftovers, scaffold, migrations (incl. `categories`,
+  `products_public`, 5-table RLS), RLS/guard tests, CI.
 
 ## Task discipline
 
@@ -104,8 +104,7 @@ Rules:
 
 Target layout is `plan.md` §2. Directories created now are placeholders:
 
-- `app/` — T0.9 spike verification routes only (see `SPIKE.md`); the real routes are
-  created by the M1 scaffold
+- `app/` — routes (created by the M1 scaffold; T0.9 spike files removed from `main`)
 - `actions/`, `lib/`, `components/` — server actions, shared logic, UI
 - `scripts/` — provisioning/ops scripts
 - `supabase/migrations/` — SQL migrations (0001–0004)
