@@ -14,7 +14,7 @@ Last updated: 2026-12-17
 | Project URL | `https://prcyjgfzvwiuskotinyk.supabase.co` (ref `prcyjgfzvwiuskotinyk`) |
 | API keys | **New API keys.** `NEXT_PUBLIC_SUPABASE_ANON_KEY` holds the **publishable key** (`sb_publishable_…`); `SUPABASE_SERVICE_ROLE_KEY` holds the **secret key** (`sb_secret_…`). Set in `.env.local` only and used from day one; the legacy JWT `anon`/`service_role` keys are **not used** by this project. |
 | Plan tier | **Free** — confirmed by the account owner (2026-12-16) |
-| Schema | No migrations applied yet; `public.products` not found (expected before M1) |
+| Schema | **Migrated 2026-12-17** — migrations `0001`–`0004` applied and recorded in `supabase_migrations.schema_migrations`; 24 categories (2 roots + 22 subcategories), 6 products (1 featured Offer), 6 rows in `products_public`, 4 storage buckets (`payment-proofs` 5 MB private + MIME allow-list, `products` 50 MB private, `product-images` + `payment-logos` public); RLS/guard suite **20/20** passed remotely |
 
 **Connectivity checks run 2026-12-16 (new keys, server-side `User-Agent`):**
 
@@ -27,6 +27,24 @@ Last updated: 2026-12-17
 **Key migration note:** Supabase retires legacy `anon`/`service_role` keys in early 2027. The app has no code yet, so it will be built directly against the publishable + secret keys — nothing to migrate later. The legacy keys were only used for an earlier probe and are no longer in `.env.local`; once you've confirmed nothing else uses them, deactivate them in Dashboard → Settings → API Keys (migration guide steps 5–6).
 
 **T0.1 status: DONE (2026-12-16).** Project exists on the **Free plan** (owner-confirmed), and the new publishable + secret keys are verified working against Auth, REST and Storage.
+
+**Cloud migrations (2026-12-17, T8.3 partial):** the owner supplied a Supabase
+personal access token (used for the Management API only, not stored in the repo or
+`.env.local`). `0001_schema.sql`, `0002_rls.sql`, `0003_storage.sql` and
+`0004_seed.sql` were applied in order to project `prcyjgfzvwiuskotinyk` through
+`POST /v1/projects/{ref}/database/query` (HTTP 201 each) and recorded in
+`supabase_migrations.schema_migrations` (`0001`–`0004`) so the CLI sees them as
+applied. Verified counts: `categories` 24 (2 roots, 22 subcategories), `products` 6
+(1 published featured Offer, $149 → $79 bundle), `products_public` 6, `storage.buckets`
+4 with the configured limits, `rls-test-*` leftovers 0.
+
+The RLS/guard suite was then run **against the Cloud project** with
+`RLS_TEST_ALLOW_REMOTE=true` (`[rls] target=https://prcyjgfzvwiuskotinyk.supabase.co`):
+**20/20 PASS, failed=0** (covers seed, `products_public` visibility, category/product
+guards, featured-offer index, orders/profiles RLS, OTP/rate-limit service-only access,
+storage bucket limits + private/public access). Test users/rows were cleaned up.
+Remaining for T8.3: promote the admin account (`app_metadata.role = 'admin'`) and
+enroll MFA before launch.
 
 ## Hostinger hosting (T0.2 — verify only; already purchased)
 
@@ -94,9 +112,15 @@ Local-only values live in `.env.local` (gitignored, never committed):
   key (`SUPABASE_SERVICE_ROLE_KEY`) already present from T0.1.
 - Appended: `RESEND_FROM_EMAIL` = `DG AURA <orders@digiaura.digital>`,
   `ADMIN_EMAILS` = repo owner email (`digiaura011@gmail.com`), `NEXT_PUBLIC_SITE_URL` =
-  `https://digiaura.digital`, **Cloudflare Turnstile test keys** (always-pass test
-  site/secret keys), three freshly generated 32-byte hex secrets (`CRON_SECRET`,
-  `OTP_HMAC_SECRET`, `COOKIE_SECRET`), and `EMAIL_DEV_MODE=true` (no Resend API key yet).
+  `https://digiaura.digital`, three freshly generated 32-byte hex secrets (`CRON_SECRET`,
+  `OTP_HMAC_SECRET`, `COOKIE_SECRET`), and `EMAIL_DEV_MODE=true`.
+- **Turnstile production keys** supplied by the owner on 2026-12-17 replaced the
+  always-pass test keys in `.env.local` (`NEXT_PUBLIC_TURNSTILE_SITE_KEY` =
+  `0x4AAA…` site key, `TURNSTILE_SECRET_KEY` = `0x4AAA…` secret). Verification:
+  `siteverify` with a dummy token returns `invalid-input-response` (a deliberately
+  wrong secret returns `invalid-input-secret`), so Cloudflare accepts the secret;
+  `turnstile/v0/api.js` loads with the site key (HTTP 200). Keys are in `.env.local`
+  only — production values still go into hPanel at T8.1.
 - `.env.example` documents all 15 variables; `lib/env.ts` validates them with zod at
   boot (`instrumentation.ts`).
 - Resend credentials were added to `.env.local` on 2026-12-17 (send-only API key +
@@ -116,8 +140,9 @@ Local-only values live in `.env.local` (gitignored, never committed):
 | Task | Service | Status |
 |---|---|---|
 | T0.2 / T0.3 | Hostinger hosting (plan, DNS, Node.js app mapping, startup command, deployment directory) | Plan + DNS verified; Node.js app mapping + host settings verified on first deploy (T8.1) |
+| T8.3 | Supabase Cloud migrations + seed + RLS verification | **Partial 2026-12-17:** `0001`–`0004` applied via Management API, recorded in migration history, RLS suite **20/20** passed remotely; admin promotion + MFA pending |
 | T0.4 | Resend (domain `digiaura.digital`, SPF/DKIM/DMARC, API key, SMTP credentials) | **Partial 2026-12-17:** API key + SMTP credentials received and verified; custom-domain verification + DNS records still pending |
-| T0.5 | Cloudflare Turnstile (site key + secret) | Pending owner input (production keys; local dev uses always-pass test keys) |
+| T0.5 | Cloudflare Turnstile (site key + secret) | **Done 2026-12-17:** production site key + secret in `.env.local`; secret accepted by `siteverify`, widget `api.js` loads with site key |
 | T0.8 | Resend test sender / dev-mode sending | **Done 2026-12-17:** `onboarding@resend.dev` API send → 200; SMTP login/send OK to `digiaura011@gmail.com` |
 | T0.9 | Deployment spike on Hostinger | **WAIVED by owner 2026-12-17**; checks moved to T8.1 |
 | — | `CRON_SECRET`, `OTP_HMAC_SECRET`, `COOKIE_SECRET`, `EMAIL_DEV_MODE` | Generated in `.env.local` for local dev only; production values still to be set in Hostinger hPanel at T8.1 (generate fresh, never reuse local values) |
