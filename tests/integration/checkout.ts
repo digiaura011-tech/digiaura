@@ -996,7 +996,7 @@ async function main(): Promise<void> {
       orderId: order.orderId,
       ext: "jpg",
       sessionCookie: order.cookieValue,
-      userId: null,
+      userId: typeof row.user_id === "string" ? row.user_id : null,
       cookieSecret: COOKIE_SECRET,
     });
     assert(mintAfter.ok === false && mintAfter.code === "already_submitted", "mint refused after submit");
