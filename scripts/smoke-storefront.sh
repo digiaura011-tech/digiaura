@@ -65,11 +65,16 @@ expect_redirect() {
   local path="$1" expected_location="$2" code location
   code="$(curl -sS -o /dev/null -D "$HEADERS" -w '%{http_code}' "$BASE_URL$path")"
   location="$(grep -i '^location:' "$HEADERS" | head -1 | tr -d '\r' | sed 's/^[Ll]ocation: *//')"
-  if [ "$code" = "301" ] && [ "$location" = "$expected_location" ]; then
-    pass "GET $path -> 301 $location"
-  else
-    fail "GET $path expected 301 $expected_location, got $code '$location'"
+  # Next.js may emit a relative Location or an absolute URL ending with it.
+  if [ "$code" = "301" ]; then
+    case "$location" in
+      "$expected_location"|*"$expected_location")
+        pass "GET $path -> 301 $location"
+        return
+        ;;
+    esac
   fi
+  fail "GET $path expected 301 $expected_location, got $code '$location'"
 }
 
 expect_header() {
@@ -119,7 +124,7 @@ fi
 echo "[smoke] Navigation + Home (AC-1/AC-2/AC-7)"
 expect_status "/" 200
 fetch "/" >/dev/null
-NAV="$(awk '/<nav aria-label="Primary"/{flag=1} flag{print} /<\/nav>/{flag=0}' "$BODY")"
+NAV="$(perl -0777 -ne 'if (m{<nav aria-label="Primary"[^>]*>(.*?)<\/nav>}s) { print $1 }' "$BODY")"
 NAV_COUNT="$(printf '%s' "$NAV" | grep -o '<a ' | wc -l | tr -d ' ')"
 if [ "$NAV_COUNT" = "5" ]; then pass "primary nav has exactly 5 links"; else fail "primary nav expected 5 links, got $NAV_COUNT"; fi
 for label in ">Home<" ">Digital Assets<" ">Ebooks<" ">About<" ">Contact<"; do
@@ -130,14 +135,14 @@ for forbidden in ">Offer<" ">Workflow<" ">Course<"; do
 done
 expect_contains "/" "Featured Offer"
 expect_contains "/" "Digital Business Starter Bundle"
-expect_contains "/" "$149"
-expect_contains "/" "$79"
+expect_contains "/" '$149'
+expect_contains "/" '$79'
 expect_contains "/" "Buy Now"
 expect_contains "/" "Newest products"
 expect_contains "/" "Lead Follow-up Automation"
 expect_contains "/" "Freelance Pricing Playbook"
 fetch "/" >/dev/null
-NEWEST_SECTION="$(awk '/id="newest-heading"/{flag=1} flag{print}' "$BODY")"
+NEWEST_SECTION="$(perl -0777 -ne 'if (m{id="newest-heading".*?<\/section>}s) { print $& }' "$BODY")"
 if printf '%s' "$NEWEST_SECTION" | grep -qF -- "digital-business-starter-bundle"; then
   fail "Home newest section must exclude the featured offer"
 else
@@ -175,7 +180,7 @@ expect_contains "/digital-assets?min=10&max=50" "Lead Follow-up Automation"
 expect_contains "/digital-assets?min=10&max=50" "Content Repurposing Workflow"
 expect_not_contains "/digital-assets?min=10&max=50" "Practical AI for Small Teams"
 expect_not_contains "/digital-assets?min=10&max=50" "Digital Business Starter Bundle"
-expect_contains "/digital-assets?min=40&max=40" "Lead Follow-up Automation"
+expect_contains "/digital-assets?min=49&max=49" "Lead Follow-up Automation"
 expect_contains "/digital-assets?min=100&max=10" "No products match these filters"
 expect_contains "/digital-assets?q=zzzznomatch" "No products match these filters"
 expect_contains "/digital-assets?q=zzzznomatch" "Reset filters"
@@ -196,11 +201,11 @@ expect_status "/product/lead-follow-up-automation" 200
 expect_contains "/product/lead-follow-up-automation" "Lead Follow-up Automation"
 expect_contains "/product/lead-follow-up-automation" "Digital Assets"
 expect_contains "/product/lead-follow-up-automation" "AI Workflows"
-expect_contains "/product/lead-follow-up-automation" "$49"
+expect_contains "/product/lead-follow-up-automation" '$49'
 expect_contains "/product/lead-follow-up-automation" "Buy Now"
 expect_contains "/product/lead-follow-up-automation" "/checkout/lead-follow-up-automation"
-expect_contains "/product/digital-business-starter-bundle" "$149"
-expect_contains "/product/digital-business-starter-bundle" "$79"
+expect_contains "/product/digital-business-starter-bundle" '$149'
+expect_contains "/product/digital-business-starter-bundle" '$79'
 expect_contains "/product/practical-ai-for-small-teams" "Courses"
 expect_status "/product/does-not-exist" 404
 
