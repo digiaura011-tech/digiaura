@@ -27,8 +27,8 @@ Rules:
 
 - **Do not implement anything that is not in `specs.md`/`plan.md`.** If a change is
   genuinely required, update the documents first, then the code.
-- **Documentation is versioned**: `specs.md` (currently **v1.5.2**), `plan.md` (**v1.5**)
-  and `task.md` (**v1.10**). Every edit gets a revision-history entry and the
+- **Documentation is versioned**: `specs.md` (currently **v1.6**), `plan.md` (**v1.6**)
+  and `task.md` (**v1.12**). Every edit gets a revision-history entry and the
   cross-references/versions are updated together.
 - Keep traceability consistent: AC-1…AC-21 in `specs.md` §12 map to plan phases
   (`plan.md` §5) and tasks (`task.md` traceability table).
@@ -37,8 +37,8 @@ Rules:
 
 ## Current status
 
-- `specs.md` v1.5.2, `plan.md` v1.5 and `task.md` v1.10 are aligned (five-page
-  storefront, data-driven categories, AC-1…AC-21).
+- `specs.md` v1.6, `plan.md` v1.6 and `task.md` v1.12 are aligned (five-page
+  storefront, data-driven categories, checkout errata/migration `0006`, AC-1…AC-21).
 - **M0 (accounts/infrastructure) is in progress** — T0.1 done (Supabase Free, keys
   verified); T0.2/T0.3 partly evidenced (plan + DNS verified, Node.js app mapping and
   host settings deferred to first deploy/T8.1); T0.6 done (`.env.example` complete);
@@ -50,19 +50,25 @@ Rules:
 - **M1 (foundation + database) is complete and evidenced** — T1.1–T1.12 closed; CI
   run `49921716562` green: lint, typecheck, 31 unit tests, `next build` + standalone
   static copy, migrations 0001–0004 on local Supabase CLI, 20/20 RLS/guard tests.
-  **Cloud Supabase migrated 2026-12-17:** `0001`–`0005` + seed applied to project
+  **Cloud Supabase migrated 2026-12-17:** `0001`–`0006` + seed applied to project
   `prcyjgfzvwiuskotinyk` (24 categories, 6 products, 4 buckets; 0005 exposes
-  `products_public.sort_order`) and the RLS suite passed **20/20 remotely**; admin
-  promotion + MFA remain for T8.3. `spike-test` bucket deleted 2026-12-17.
+  `products_public.sort_order`; 0006 adds nullable pre-created awaiting orders +
+  `orders_submitted_required` + `delivery_email_attempts` + helper RPCs) and the RLS
+  suite passed **21/21 remotely**; admin promotion + MFA remain for T8.3.
+  `spike-test` bucket deleted 2026-12-17.
 - **M2 (storefront) is complete and evidenced** — T2.1–T2.10 closed; CI run
   **`49996262796`** on `5afae96` green: `checks` (lint, typecheck, 46 unit tests,
   `next build` + standalone static copy), `rls` (migrations `0001`–`0005`, 20/20),
   `smoke` (HTTP **107/107**, state-change **14/14**, Lighthouse **all categories
   ≥ 85** on both product pages mobile + desktop: bundle mobile 93/100/96/100, lead
-  mobile 100/100/96/100, desktop both 100/100/96/100). Page-level `noindex` for
-  `/admin`, `/account`, `/checkout`, `/login` lands with those pages in M3/M5/M6
-  (robots.txt disallow is already live; `NOINDEX_ROBOTS` exported). Next:
-  **M3 checkout** (start T3.1–T3.14).
+  mobile 100/100/96/100, desktop both 100/100/96/100).
+- **M3 (checkout) is complete and evidenced** — T3.1–T3.13 closed (T3.14
+  `x-forwarded-for` verification deferred to T8.1); CI run **`50015141439`** on
+  `5f96e8e` green: `checks` (lint, typecheck, **67** unit tests, `next build` +
+  standalone static copy), `rls` (migrations `0001`–`0006`, **21/21**), `smoke`
+  (checkout integration **16/16**, storefront **107/107**, state-change **18/18**,
+  checkout HTTP **40/40**, Lighthouse ≥ 85). Next: **M4 email system**
+  (T4.1–T4.7).
 
 ## Task discipline
 
@@ -122,7 +128,7 @@ Target layout is `plan.md` §2. Directories created now are placeholders:
 - `app/` — routes (created by the M1 scaffold; T0.9 spike files removed from `main`)
 - `actions/`, `lib/`, `components/` — server actions, shared logic, UI
 - `scripts/` — provisioning/ops scripts
-- `supabase/migrations/` — SQL migrations (0001–0005)
+- `supabase/migrations/` — SQL migrations (0001–0006)
 - `tests/` — unit, RLS and e2e tests
 - `docs/` — ops runbook, acceptance sign-off, secrets checklist
 - `.github/workflows/` — CI and scheduled cron (added in M1/M3)

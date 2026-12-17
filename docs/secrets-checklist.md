@@ -14,7 +14,7 @@ Last updated: 2026-12-17
 | Project URL | `https://prcyjgfzvwiuskotinyk.supabase.co` (ref `prcyjgfzvwiuskotinyk`) |
 | API keys | **New API keys.** `NEXT_PUBLIC_SUPABASE_ANON_KEY` holds the **publishable key** (`sb_publishable_…`); `SUPABASE_SERVICE_ROLE_KEY` holds the **secret key** (`sb_secret_…`). Set in `.env.local` only and used from day one; the legacy JWT `anon`/`service_role` keys are **not used** by this project. |
 | Plan tier | **Free** — confirmed by the account owner (2026-12-16) |
-| Schema | **Migrated 2026-12-17** — migrations `0001`–`0005` applied and recorded in `supabase_migrations.schema_migrations`; 24 categories (2 roots + 22 subcategories), 6 products (1 featured Offer), 6 rows in `products_public` (incl. `sort_order` from `0005`), 4 storage buckets (`payment-proofs` 5 MB private + MIME allow-list, `products` 50 MB private, `product-images` + `payment-logos` public); RLS/guard suite **20/20** passed remotely |
+| Schema | **Migrated 2026-12-17** — migrations `0001`–`0006` applied and recorded in `supabase_migrations.schema_migrations`; 24 categories (2 roots + 22 subcategories), 6 products (1 featured Offer), 6 rows in `products_public` (incl. `sort_order` from `0005`), 4 storage buckets (`payment-proofs` 5 MB private + MIME allow-list, `products` 50 MB private, `product-images` + `payment-logos` public); `0006` makes pre-created `awaiting_payment` orders nullable on customer fields, adds `orders_submitted_required`, `delivery_email_attempts` and service-role helper RPCs; RLS/guard suite **21/21** passed remotely |
 
 **Connectivity checks run 2026-12-16 (new keys, server-side `User-Agent`):**
 
@@ -180,12 +180,43 @@ Local-only values live in `.env.local` (gitignored, never committed):
   are created in M3/M5/M6 (crawl disallow is already live; `NOINDEX_ROBOTS` exported);
   legal counsel review of Terms/Privacy/Refund before launch (R10).
 
+## M3 checkout verification (2026-12-17)
+
+- **Code:** commits `3909581` (specs v1.6/plan v1.6/task v1.11 + migration `0006`),
+  `f4c470d` (checkout implementation), `7d0e93a` + `3548184` + `5f96e8e` (tests, CI
+  wiring, smoke fixes).
+- **Local checks:** `npm run lint` ✔ · `npm run typecheck` ✔ · `npm test` → 6 files /
+  **67 unit tests passed** (checkout unit suite 21 tests). Local `next build` remains
+  blocked by Windows Application Control; CI is the build evidence.
+- **Cloud migration `0006_checkout_precreated_order.sql`:** applied via Management
+  API to `prcyjgfzvwiuskotinyk` (`201`) and recorded (`0001`–`0006`); verified
+  nullable `orders.user_id/full_name/email/phone`, non-null
+  `delivery_email_attempts`, and security-definer helper RPCs `admin_email_blocked`,
+  `auth_user_id_by_email`, `otp_claim_attempt`. Remote RLS suite
+  (`RLS_TEST_ALLOW_REMOTE=true`, run `mxrbxp6o-9ctk3y`): **21/21 PASS, failed=0**
+  (new 0006 test: nullable awaiting orders, `orders_submitted_required` 23514,
+  OTP claim 5-attempt cap, helper RPCs denied to anon/authenticated).
+- **CI run `50015141439` on `5f96e8e` green (3 jobs):**
+  - `checks`: lint, typecheck, 67 unit tests, `next build` + standalone static copy.
+  - `rls`: local Supabase CLI, migrations `0001`–`0006`, **21/21** RLS/guard tests.
+  - `smoke`: standalone server on `127.0.0.1:3100` against local Supabase —
+    `test:checkout` **16/16** (startOrder snapshot/reuse/limit, happy-path submit
+    with EXIF strip + account + hooks, concurrent double-submit one pending order,
+    invalid magic bytes delete, path-binding, duplicate txn rollback, admin-email
+    block, Turnstile failure, existing-account silent sign-in, hourly purge/orphan/retry);
+    storefront smoke **107/107**; state-change **18/18** (incl. checkout 404 for
+    draft/inactive); checkout HTTP smoke **40/40** (read-only render, noindex, no
+    order writes during GET/prefetch/RSC, unavailable notice with zero active payment
+    methods, cron auth 401/200 header + Bearer); Lighthouse all categories ≥ 85.
+- **Docs:** `task.md` **v1.12** closes T3.1–T3.13 (T3.14 deferred to T8.1);
+  `specs.md` v1.6 and `plan.md` v1.6 unchanged; `AGENTS.md` status updated.
+
 ## Other services
 
 | Task | Service | Status |
 |---|---|---|
 | T0.2 / T0.3 | Hostinger hosting (plan, DNS, Node.js app mapping, startup command, deployment directory) | Plan + DNS verified; Node.js app mapping + host settings verified on first deploy (T8.1) |
-| T8.3 | Supabase Cloud migrations + seed + RLS verification | **Partial 2026-12-17:** `0001`–`0005` applied via Management API, recorded in migration history, RLS suite **20/20** passed remotely (re-run after `0005`); admin promotion + MFA pending |
+| T8.3 | Supabase Cloud migrations + seed + RLS verification | **Partial 2026-12-17:** `0001`–`0006` applied via Management API, recorded in migration history, RLS suite **21/21** passed remotely (re-run after `0006`); admin promotion + MFA pending |
 | T0.4 | Resend (domain `digiaura.digital`, SPF/DKIM/DMARC, API key, SMTP credentials) | **Partial 2026-12-17:** API key + SMTP credentials received and verified; custom-domain verification + DNS records still pending |
 | T0.5 | Cloudflare Turnstile (site key + secret) | **Done 2026-12-17:** production site key + secret in `.env.local`; secret accepted by `siteverify`, widget `api.js` loads with site key |
 | T0.8 | Resend test sender / dev-mode sending | **Done 2026-12-17:** `onboarding@resend.dev` API send → 200; SMTP login/send OK to `digiaura011@gmail.com` |
