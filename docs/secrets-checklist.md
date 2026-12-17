@@ -14,7 +14,7 @@ Last updated: 2026-12-17
 | Project URL | `https://prcyjgfzvwiuskotinyk.supabase.co` (ref `prcyjgfzvwiuskotinyk`) |
 | API keys | **New API keys.** `NEXT_PUBLIC_SUPABASE_ANON_KEY` holds the **publishable key** (`sb_publishable_…`); `SUPABASE_SERVICE_ROLE_KEY` holds the **secret key** (`sb_secret_…`). Set in `.env.local` only and used from day one; the legacy JWT `anon`/`service_role` keys are **not used** by this project. |
 | Plan tier | **Free** — confirmed by the account owner (2026-12-16) |
-| Schema | **Migrated 2026-12-17** — migrations `0001`–`0004` applied and recorded in `supabase_migrations.schema_migrations`; 24 categories (2 roots + 22 subcategories), 6 products (1 featured Offer), 6 rows in `products_public`, 4 storage buckets (`payment-proofs` 5 MB private + MIME allow-list, `products` 50 MB private, `product-images` + `payment-logos` public); RLS/guard suite **20/20** passed remotely |
+| Schema | **Migrated 2026-12-17** — migrations `0001`–`0005` applied and recorded in `supabase_migrations.schema_migrations`; 24 categories (2 roots + 22 subcategories), 6 products (1 featured Offer), 6 rows in `products_public` (incl. `sort_order` from `0005`), 4 storage buckets (`payment-proofs` 5 MB private + MIME allow-list, `products` 50 MB private, `product-images` + `payment-logos` public); RLS/guard suite **20/20** passed remotely |
 
 **Connectivity checks run 2026-12-16 (new keys, server-side `User-Agent`):**
 
@@ -38,7 +38,18 @@ applied. Verified counts: `categories` 24 (2 roots, 22 subcategories), `products
 (1 published featured Offer, $149 → $79 bundle), `products_public` 6, `storage.buckets`
 4 with the configured limits, `rls-test-*` leftovers 0.
 
-The RLS/guard suite was then run **against the Cloud project** with
+**M2 errata migration `0005_products_public_sort_order.sql` (2026-12-17):** exposes
+`products.sort_order` on `products_public` (appended last so `create or replace view`
+is valid, still `security_invoker = true`, select granted to anon/authenticated/
+service_role) so listing queries implement FR-1.6's tiebreaker (`sort_order`,
+`created_at desc`, `id`) in one view query. Applied to Cloud project
+`prcyjgfzvwiuskotinyk` via the Management API (`201`) and recorded in
+`supabase_migrations.schema_migrations` as `0005`; verified `products_public` now
+returns `sort_order` for all 6 seed products. `specs.md` v1.5.2 / `plan.md` v1.5
+document the errata. **After 0005**, the RLS/guard suite was re-run remotely with
+`RLS_TEST_ALLOW_REMOTE=true` (run `mxr7od57-afc7sk`): **20/20 PASS, failed=0**.
+
+The RLS/guard suite was also run **against the Cloud project** earlier with
 `RLS_TEST_ALLOW_REMOTE=true` (`[rls] target=https://prcyjgfzvwiuskotinyk.supabase.co`):
 **20/20 PASS, failed=0** (covers seed, `products_public` visibility, category/product
 guards, featured-offer index, orders/profiles RLS, OTP/rate-limit service-only access,
@@ -135,12 +146,46 @@ Local-only values live in `.env.local` (gitignored, never committed):
   applied, **20/20** RLS/guard tests passed). Local RLS test / `next build` remain
   delegated to CI because this workstation has no Docker/Supabase CLI and blocks SWC.
 
+## M2 storefront verification (2026-12-17)
+
+- **Code:** commits `a31a89e` (specs v1.5.2/plan v1.5 + migration `0005`), `00b3260`
+  (storefront), `bc8ecd8` + `90f3846` + `4cb2f29` (CI smoke job + 301 statusCode fix),
+  `47c4ec8` + `b908f26` + `5afae96` (Lighthouse gate, authenticated Supabase CLI
+  setup, one retry on noisy runs).
+- **Local checks:** `npm run lint` ✔ · `npm run typecheck` ✔ · `npm test` → 5 files /
+  **46 unit tests passed** (env, auth, rate limit, catalog parsing/escaping/sorting,
+  headers). Local `next build` still blocked by Windows Application Control; CI is
+  the build evidence.
+- **CI run `49996262796` on `5afae96` green (3 jobs):**
+  - `checks`: lint, typecheck, 46 unit tests, `next build` + standalone static copy.
+  - `rls`: local Supabase CLI, migrations `0001`–`0005`, **20/20** RLS/guard tests.
+  - `smoke`: production standalone server on `127.0.0.1:3100` against local Supabase
+    seeded by migrations `0001`–`0005` — `scripts/smoke-storefront.sh` **107 passed /
+    0 failed** (nav exactly 5 links; Home intro/offer/newest; listings isolation;
+    search/subcategory/price/sort/combined; `min>max` + no-match empty states; product
+    detail + 404; About/Contact no form; legal draft notice + processors + 12-month
+    retention; robots disallow; sitemap 5 pages + products; four **301** redirects;
+    security headers + report-only CSP) and `scripts/smoke-storefront-states.sh`
+    **14 passed / 0 failed** (featured Offer empty state toggle; draft product hidden
+    → 404 → restored; inactive subcategory hides products + `/product/[slug]` 404,
+    slug ignored by filter, reactivation restores and keeps `category_id`).
+  - `smoke` Lighthouse 13.9.0 on the product pages (mobile default + `--preset=desktop`),
+    every audited category gated **≥ 85** by `scripts/check-lighthouse.mjs`:
+    bundle mobile **P 93 / A 100 / BP 96 / SEO 100**; lead mobile **100/100/96/100**;
+    bundle desktop **100/100/96/100**; lead desktop **100/100/96/100** (all four
+    passed on attempt 1 of the retry-tolerant step).
+- **Docs:** `task.md` **v1.10** closes T2.1–T2.10; `plan.md` v1.5; `specs.md`
+  v1.5.2; `AGENTS.md` status updated. Remaining M2-adjacent follow-ups: page-level
+  `noindex` metadata on `/admin`, `/account`, `/checkout`, `/login` when those pages
+  are created in M3/M5/M6 (crawl disallow is already live; `NOINDEX_ROBOTS` exported);
+  legal counsel review of Terms/Privacy/Refund before launch (R10).
+
 ## Other services
 
 | Task | Service | Status |
 |---|---|---|
 | T0.2 / T0.3 | Hostinger hosting (plan, DNS, Node.js app mapping, startup command, deployment directory) | Plan + DNS verified; Node.js app mapping + host settings verified on first deploy (T8.1) |
-| T8.3 | Supabase Cloud migrations + seed + RLS verification | **Partial 2026-12-17:** `0001`–`0004` applied via Management API, recorded in migration history, RLS suite **20/20** passed remotely; admin promotion + MFA pending |
+| T8.3 | Supabase Cloud migrations + seed + RLS verification | **Partial 2026-12-17:** `0001`–`0005` applied via Management API, recorded in migration history, RLS suite **20/20** passed remotely (re-run after `0005`); admin promotion + MFA pending |
 | T0.4 | Resend (domain `digiaura.digital`, SPF/DKIM/DMARC, API key, SMTP credentials) | **Partial 2026-12-17:** API key + SMTP credentials received and verified; custom-domain verification + DNS records still pending |
 | T0.5 | Cloudflare Turnstile (site key + secret) | **Done 2026-12-17:** production site key + secret in `.env.local`; secret accepted by `siteverify`, widget `api.js` loads with site key |
 | T0.8 | Resend test sender / dev-mode sending | **Done 2026-12-17:** `onboarding@resend.dev` API send → 200; SMTP login/send OK to `digiaura011@gmail.com` |

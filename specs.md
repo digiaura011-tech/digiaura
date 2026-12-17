@@ -969,4 +969,4 @@ grant select on public.products_public to anon, authenticated;
 
 ---
 
-*End of specification v1.5.1. Next artifact after approval: `plan.md` (implementation plan), then `task.md` (task breakdown).*
+*End of specification v1.5.2. Next artifact after approval: `plan.md` (implementation plan), then `task.md` (task breakdown).*
