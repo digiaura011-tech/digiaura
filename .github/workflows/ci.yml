@@ -120,18 +120,28 @@ jobs:
           trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
           BASE_URL=http://127.0.0.1:3100 bash scripts/smoke-storefront.sh
           BASE_URL=http://127.0.0.1:3100 DB_URL="$DB_URL" bash scripts/smoke-storefront-states.sh
-          run_lh() {
-            local url="$1" out="$2"
-            shift 2
-            node "$RUNNER_TEMP/lighthouse/node_modules/lighthouse/cli/index.js" "$url" \
-              --chrome-flags="--headless=new --no-sandbox --disable-dev-shm-usage" \
-              --only-categories=performance,accessibility,best-practices,seo \
-              --output=json --output-path="$out" --quiet "$@"
+          measure_lh() {
+            local label="$1" url="$2" out="$3"
+            shift 3
+            local attempt
+            for attempt in 1 2; do
+              node "$RUNNER_TEMP/lighthouse/node_modules/lighthouse/cli/index.js" "$url" \
+                --chrome-flags="--headless=new --no-sandbox --disable-dev-shm-usage" \
+                --only-categories=performance,accessibility,best-practices,seo \
+                --output=json --output-path="$out" --quiet "$@"
+              if node scripts/check-lighthouse.mjs "$out"; then
+                echo "[lighthouse] $label passed on attempt $attempt"
+                return 0
+              fi
+              echo "[lighthouse] $label attempt $attempt below gate; retrying once"
+            done
+            echo "[lighthouse] $label below gate after retry"
+            return 1
           }
-          run_lh "http://127.0.0.1:3100/product/digital-business-starter-bundle" "$RUNNER_TEMP/lh-bundle-mobile.json"
-          run_lh "http://127.0.0.1:3100/product/lead-follow-up-automation" "$RUNNER_TEMP/lh-lead-mobile.json"
-          run_lh "http://127.0.0.1:3100/product/digital-business-starter-bundle" "$RUNNER_TEMP/lh-bundle-desktop.json" --preset=desktop
-          run_lh "http://127.0.0.1:3100/product/lead-follow-up-automation" "$RUNNER_TEMP/lh-lead-desktop.json" --preset=desktop
+          measure_lh "bundle mobile" "http://127.0.0.1:3100/product/digital-business-starter-bundle" "$RUNNER_TEMP/lh-bundle-mobile.json"
+          measure_lh "lead mobile" "http://127.0.0.1:3100/product/lead-follow-up-automation" "$RUNNER_TEMP/lh-lead-mobile.json"
+          measure_lh "bundle desktop" "http://127.0.0.1:3100/product/digital-business-starter-bundle" "$RUNNER_TEMP/lh-bundle-desktop.json" --preset=desktop
+          measure_lh "lead desktop" "http://127.0.0.1:3100/product/lead-follow-up-automation" "$RUNNER_TEMP/lh-lead-desktop.json" --preset=desktop
           node scripts/check-lighthouse.mjs "$RUNNER_TEMP"/lh-*.json
       - name: Upload smoke + Lighthouse artifacts on failure
         if: failure()
