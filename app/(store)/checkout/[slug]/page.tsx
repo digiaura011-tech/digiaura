@@ -1,0 +1,143 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import {
+  CheckoutFlow,
+  type CheckoutCustomer,
+  type CheckoutPaymentMethod,
+} from "@/components/checkout/checkout-flow";
+import { getSessionUser } from "@/lib/auth";
+import { getProductBySlug } from "@/lib/catalog-data";
+import { NOINDEX_ROBOTS, SUPPORT_EMAIL } from "@/lib/site";
+import { createPublicClient } from "@/lib/supabase/public";
+import { createClient } from "@/lib/supabase/server";
+
+/**
+ * Checkout page — Stage 1 (FR-4.1, T3.1). Read-only render: product summary,
+ * active payment methods, form shell. DB writes happen only after mount when
+ * the client calls the startOrder server action (no orders for crawlers or
+ * link prefetch). Unpublished products and products in inactive subcategories
+ * are hidden by products_public + RLS → 404.
+ */
+export const dynamic = "force-dynamic";
+
+type CheckoutPageProps = {
+  params: Promise<{ slug: string }>;
+};
+
+export async function generateMetadata({ params }: CheckoutPageProps): Promise<Metadata> {
+  const { slug } = await params;
+  const product = await getProductBySlug(slug);
+  if (!product) {
+    return { title: "Product not found", robots: NOINDEX_ROBOTS };
+  }
+  return {
+    title: `Checkout — ${product.title}`,
+    robots: NOINDEX_ROBOTS,
+  };
+}
+
+type PaymentMethodRow = {
+  id: string;
+  name: string;
+  instructions: string;
+  logo_path: string | null;
+};
+
+async function getActivePaymentMethods(): Promise<CheckoutPaymentMethod[]> {
+  const supabase = createPublicClient();
+  const result = await supabase
+    .from("payment_methods")
+    .select("id, name, instructions, logo_path")
+    .eq("active", true)
+    .order("sort_order", { ascending: true })
+    .order("created_at", { ascending: true })
+    .returns<PaymentMethodRow[]>();
+  if (result.error) {
+    console.error(`[checkout] payment methods query failed: ${result.error.message}`);
+    return [];
+  }
+  return (result.data ?? []).map((row) => ({
+    id: row.id,
+    name: row.name,
+    instructions: row.instructions,
+    logoPath: row.logo_path,
+  }));
+}
+
+async function getCheckoutCustomer(): Promise<CheckoutCustomer> {
+  const empty: CheckoutCustomer = { loggedIn: false, email: "", fullName: "", phone: "" };
+  try {
+    const user = await getSessionUser();
+    if (!user) return empty;
+
+    let fullName = typeof user.user_metadata?.full_name === "string" ? user.user_metadata.full_name : "";
+    let phone = "";
+    try {
+      const supabase = await createClient();
+      const profile = await supabase
+        .from("profiles")
+        .select("full_name, phone")
+        .eq("id", user.id)
+        .maybeSingle<{ full_name: string | null; phone: string | null }>();
+      if (profile.data) {
+        fullName = profile.data.full_name ?? fullName;
+        phone = profile.data.phone ?? "";
+      }
+    } catch {
+      // Profile read is best-effort prefill only.
+    }
+
+    return {
+      loggedIn: true,
+      email: user.email ?? "",
+      fullName,
+      phone,
+    };
+  } catch {
+    return empty;
+  }
+}
+
+export default async function CheckoutPage({ params }: CheckoutPageProps) {
+  const { slug } = await params;
+  const product = await getProductBySlug(slug);
+  if (!product) notFound();
+
+  const [paymentMethods, customer] = await Promise.all([
+    getActivePaymentMethods(),
+    getCheckoutCustomer(),
+  ]);
+  const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
+
+  return (
+    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-14">
+      <header className="mb-8 space-y-2">
+        <p className="text-xs font-semibold uppercase tracking-widest text-amber-700">
+          Secure checkout
+        </p>
+        <h1 className="text-3xl font-bold tracking-tight text-stone-900 sm:text-4xl">
+          Checkout
+        </h1>
+        <p className="text-sm leading-relaxed text-stone-600">
+          Pay by bank transfer and upload your payment proof. After we verify the transfer,
+          your download link is sent by email.
+        </p>
+      </header>
+
+      <CheckoutFlow
+        product={{
+          slug: product.slug,
+          title: product.title,
+          priceUsd: product.price_usd,
+          coverImagePath: product.cover_image_path,
+          subcategoryName: product.subcategory_name,
+          rootCategoryName: product.root_category_name,
+        }}
+        paymentMethods={paymentMethods}
+        customer={customer}
+        turnstileSiteKey={turnstileSiteKey}
+        supportEmail={SUPPORT_EMAIL}
+      />
+    </div>
+  );
+}

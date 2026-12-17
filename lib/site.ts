@@ -75,3 +75,20 @@ export function formatUsd(value: number): string {
     maximumFractionDigits: 2,
   }).format(value);
 }
+
+/**
+ * Exact two-decimal USD amount (FR-4 S8): every amount shown on checkout says
+ * `$XX.00`, never a rounded integer, so the bank-transfer instruction matches
+ * the snapshotted order amount_usd exactly.
+ */
+export function formatUsdExact(value: number): string {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
+/** The single approved 24-hour wording (FR-7.2, M8). */
+export const DELIVERY_WORDING = "Delivery within 24 hours of your order.";

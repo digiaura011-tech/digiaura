@@ -1,0 +1,78 @@
+name: Scheduled maintenance
+
+# Hourly maintenance + daily Supabase keep-alive (T3.13, plan.md §3).
+#  - Hourly at :17 UTC: GET /api/cron/hourly with CRON_SECRET (purge awaiting
+#    >48 h + files, orphan-upload sweep, retry failed E3/E4 sends <= 3).
+#  - Daily at 06:43 UTC: lightweight Supabase REST read to keep the Free plan
+#    project active (Free projects pause after 7 days without activity).
+#
+# GitHub disables scheduled workflows after 60 days of repository inactivity;
+# any push re-enables schedules, and after a disable the owner re-enables the
+# workflow in the Actions tab (see docs/ops-runbook.md).
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+    - cron: "43 6 * * *"
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "Which scheduled job to run"
+        type: choice
+        options: [hourly, keepalive, both]
+        default: both
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scheduled-maintenance
+  cancel-in-progress: false
+
+jobs:
+  hourly:
+    name: Hourly /api/cron/hourly
+    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.job == 'hourly' || inputs.job == 'both')) || (github.event_name == 'schedule' && github.event.schedule == '17 * * * *') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call hourly maintenance endpoint
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          set -euo pipefail
+          base="${SITE_URL:-https://digiaura.digital}"
+          code="$(curl -sS --max-time 110 -o response.json -w '%{http_code}' \
+            -H "x-cron-secret: ${CRON_SECRET}" \
+            "${base%/}/api/cron/hourly" || true)"
+          cat response.json 2>/dev/null || true
+          echo
+          if [ "$code" != "200" ]; then
+            echo "hourly cron failed with HTTP ${code}"
+            exit 1
+          fi
+
+  keepalive:
+    name: Daily Supabase keep-alive ping
+    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.job == 'keepalive' || inputs.job == 'both')) || (github.event_name == 'schedule' && github.event.schedule == '43 6 * * *') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read one row from Supabase REST (prevents 7-day Free pause)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          set -euo pipefail
+          url="${SUPABASE_URL%/}/rest/v1/categories?select=id&limit=1"
+          code="$(curl -sS --max-time 30 -o response.json -w '%{http_code}' \
+            -H "apikey: ${SUPABASE_ANON_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
+            "$url" || true)"
+          cat response.json 2>/dev/null || true
+          echo
+          if [ "$code" != "200" ]; then
+            echo "keep-alive failed with HTTP ${code}"
+            exit 1
+          fi
