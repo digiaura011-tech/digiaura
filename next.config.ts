@@ -1,9 +1,18 @@
 import type { NextConfig } from "next";
+import { securityHeaders } from "./lib/headers";
 
 const nextConfig: NextConfig = {
   output: "standalone",
   images: {
     unoptimized: true,
+  },
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: securityHeaders(),
+      },
+    ];
   },
   async redirects() {
     // 301 legacy-route redirects (specs.md §3, AC-18)
