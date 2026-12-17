@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# State-change smoke checks (M2): featured-offer empty state, inactive
-# subcategory hiding + reactivation, and draft product hiding.
+# State-change smoke checks (M2/M3): featured-offer empty state, inactive
+# subcategory hiding + reactivation, and draft product hiding (storefront +
+# checkout 404s).
 # Usage: BASE_URL=http://127.0.0.1:3100 DB_URL=postgresql://... bash scripts/smoke-storefront-states.sh
 set -uo pipefail
 
@@ -77,19 +78,23 @@ echo "[smoke-states] Draft product hidden (FR-3.4)"
 sql "update public.products set status = 'draft' where slug = 'lead-follow-up-automation';"
 fetch_not_contains "/digital-assets" "Lead Follow-up Automation"
 expect_status "/product/lead-follow-up-automation" 404
+expect_status "/checkout/lead-follow-up-automation" 404
 sql "update public.products set status = 'published' where slug = 'lead-follow-up-automation';"
 fetch_contains "/digital-assets" "Lead Follow-up Automation"
+expect_status "/checkout/lead-follow-up-automation" 200
 
 echo "[smoke-states] Inactive subcategory hides products + restores on reactivation (AC-13)"
 sql "update public.categories set is_active = false where slug = 'courses';"
 fetch_not_contains "/digital-assets" "Practical AI for Small Teams"
 fetch_not_contains "/digital-assets" "Courses"
 expect_status "/product/practical-ai-for-small-teams" 404
+expect_status "/checkout/practical-ai-for-small-teams" 404
 # Inactive slug is ignored by the listing filter (FR-1.8)
 fetch_contains "/digital-assets?subcategory=courses" "Lead Follow-up Automation"
 sql "update public.categories set is_active = true where slug = 'courses';"
 fetch_contains "/digital-assets" "Practical AI for Small Teams"
 expect_status "/product/practical-ai-for-small-teams" 200
+expect_status "/checkout/practical-ai-for-small-teams" 200
 # category_id is preserved across deactivate/reactivate (AC-13)
 CATEGORY_OK="$(psql "$DB_URL" -t -A -c "select count(*) from public.products p join public.categories c on c.id = p.category_id where p.slug = 'practical-ai-for-small-teams' and c.slug = 'courses';")"
 if [ "$CATEGORY_OK" = "1" ]; then pass "product category_id preserved after reactivation"; else fail "product category_id lost"; fi

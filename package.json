@@ -15,6 +15,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:rls": "tsx tests/rls/run.ts",
+    "test:checkout": "tsx tests/integration/checkout.ts",
     "seed": "tsx scripts/seed.ts"
   },
   "dependencies": {

@@ -1156,6 +1156,150 @@ async function main(): Promise<void> {
     await service.from("rate_limits").delete().eq("bucket", bucket);
   });
 
+  // ── Checkout errata (0006): pre-created orders + service-role helper RPCs ──
+  await test("0006: pre-created awaiting orders allow null customer fields; submitted orders require them; helper RPCs are service-role only", async () => {
+    // A pre-created checkout order is valid with nullable customer/account columns.
+    const awaiting = await ok(
+      "service insert awaiting_payment order",
+      service
+        .from("orders")
+        .insert({
+          product_id: activePublished.id,
+          product_title: activePublished.title,
+          amount_usd: 25,
+        })
+        .select("id, order_no, status, user_id, full_name, email, phone, delivery_email_attempts")
+        .single(),
+    );
+    created.orderIds.add(awaiting.id);
+    assertEqual(awaiting.status, "awaiting_payment", "default status is awaiting_payment");
+    assertEqual(awaiting.user_id, null, "user_id nullable before submit");
+    assertEqual(awaiting.full_name, null, "full_name nullable before submit");
+    assertEqual(awaiting.email, null, "email nullable before submit");
+    assertEqual(awaiting.phone, null, "phone nullable before submit");
+    assertEqual(Number(awaiting.delivery_email_attempts), 0, "delivery_email_attempts defaults to 0");
+
+    // Moving to any non-awaiting status without customer + account fails the check.
+    const missing = await expectError(
+      "submitted order without customer fields",
+      service.from("orders").update({ status: "pending" }).eq("id", awaiting.id),
+    );
+    assertEqual(missing.code, "23514", "orders_submitted_required violation code");
+    const stillAwaiting = await ok(
+      "order still awaiting",
+      service.from("orders").select("status").eq("id", awaiting.id).single(),
+    );
+    assertEqual(stillAwaiting.status, "awaiting_payment", "status unchanged after check failure");
+
+    // Admin role block lookup (app_metadata.role = 'admin').
+    const adminEmail = `${PREFIX}${suffix}-admin-role@example.test`;
+    const adminCreated = await service.auth.admin.createUser({
+      email: adminEmail,
+      password: `RlsAdmin!${suffix}`,
+      email_confirm: true,
+      app_metadata: { role: "admin" },
+    });
+    if (adminCreated.error || !adminCreated.data.user) {
+      throw new Error(`create admin user: ${adminCreated.error?.message ?? "no user"}`);
+    }
+    created.userIds.add(adminCreated.data.user.id);
+
+    const blockedAdmin = await ok(
+      "service admin_email_blocked admin",
+      service.rpc("admin_email_blocked", { p_email: adminEmail.toUpperCase() }),
+    );
+    assertEqual(blockedAdmin, true, "admin role email is blocked case-insensitively");
+    const notBlocked = await ok(
+      "service admin_email_blocked customer",
+      service.rpc("admin_email_blocked", { p_email: userA.email }),
+    );
+    assertEqual(notBlocked, false, "regular customer email is not blocked");
+
+    const foundId = await ok(
+      "service auth_user_id_by_email",
+      service.rpc("auth_user_id_by_email", { p_email: userA.email.toUpperCase() }),
+    );
+    assertEqual(foundId, userA.id, "existing account id looked up case-insensitively");
+    const missingLookup = await service.rpc("auth_user_id_by_email", {
+      p_email: `${PREFIX}${suffix}-nobody@example.test`,
+    });
+    assert(!missingLookup.error, `auth_user_id_by_email unknown: ${missingLookup.error?.message ?? ""}`);
+    assertEqual(missingLookup.data, null, "unknown email returns null");
+
+    // Atomic OTP claim: increments only while attempts < 5.
+    const otpEmail = userA.email;
+    const codeHash = `hash-${suffix}`;
+    await ok(
+      "service insert otp for claim test",
+      service
+        .from("otp_codes")
+        .insert({
+          email: otpEmail,
+          order_id: awaiting.id,
+          code_hash: codeHash,
+          expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+        })
+        .select("id")
+        .single(),
+    );
+
+    for (let i = 1; i <= 5; i += 1) {
+      const claim = await service.rpc("otp_claim_attempt", {
+        p_order_id: awaiting.id,
+        p_email: otpEmail.toUpperCase(),
+      });
+      assert(!claim.error, `otp_claim_attempt ${i}: ${claim.error?.message ?? ""}`);
+      const rows = (claim.data ?? []) as Array<{ attempts: number; code_hash: string; expires_at: string }>;
+      assertEqual(rows.length, 1, `claim ${i} returns one row`);
+      assertEqual(Number(rows[0].attempts), i, `claim ${i} post-increment attempts`);
+      assertEqual(rows[0].code_hash, codeHash, `claim ${i} returns code_hash`);
+    }
+    const capped = await service.rpc("otp_claim_attempt", {
+      p_order_id: awaiting.id,
+      p_email: otpEmail,
+    });
+    assert(!capped.error, `otp_claim_attempt capped: ${capped.error?.message ?? ""}`);
+    assertEqual((capped.data ?? []).length, 0, "6th claim returns zero rows at 5 attempts");
+    const wrongEmail = await service.rpc("otp_claim_attempt", {
+      p_order_id: awaiting.id,
+      p_email: `${PREFIX}${suffix}-wrong@example.test`,
+    });
+    assert(!wrongEmail.error, "otp_claim_attempt wrong email query");
+    assertEqual((wrongEmail.data ?? []).length, 0, "claim bound to email");
+
+    const otpRow = await ok(
+      "otp attempts capped in table",
+      service.from("otp_codes").select("attempts").eq("order_id", awaiting.id).single(),
+    );
+    assertEqual(Number(otpRow.attempts), 5, "attempts capped at 5 in storage");
+
+    // Helper RPCs are revoked from anon + authenticated clients.
+    await expectBlocked(
+      "anon admin_email_blocked rpc",
+      anon.rpc("admin_email_blocked", { p_email: userA.email }),
+    );
+    await expectBlocked(
+      "customer admin_email_blocked rpc",
+      userA.client.rpc("admin_email_blocked", { p_email: userA.email }),
+    );
+    await expectBlocked(
+      "anon auth_user_id_by_email rpc",
+      anon.rpc("auth_user_id_by_email", { p_email: userA.email }),
+    );
+    await expectBlocked(
+      "customer auth_user_id_by_email rpc",
+      userA.client.rpc("auth_user_id_by_email", { p_email: userA.email }),
+    );
+    await expectBlocked(
+      "anon otp_claim_attempt rpc",
+      anon.rpc("otp_claim_attempt", { p_order_id: awaiting.id, p_email: userA.email }),
+    );
+    await expectBlocked(
+      "customer otp_claim_attempt rpc",
+      userA.client.rpc("otp_claim_attempt", { p_order_id: awaiting.id, p_email: userA.email }),
+    );
+  });
+
   // ── Storage buckets / limits / private vs public ──────────────────────────
   await test("storage: four buckets with limits (payment-proofs 5 MB + image MIME types, products 50 MB)", async () => {
     const proofBucket = await ok("get payment-proofs bucket", service.storage.getBucket("payment-proofs"));
