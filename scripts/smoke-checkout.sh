@@ -107,7 +107,7 @@ fi
 
 echo "[smoke-checkout] Active payment method -> full read-only checkout render"
 # Seed has no payment methods; insert a temporary one for the render checks.
-PM_ID="$(psql "$DB_URL" -v ON_ERROR_STOP=1 -t -A -c "insert into public.payment_methods (name, instructions, sort_order, active) values ('$PM_NAME', E'Account title: DG AURA Smoke\nIBAN: GB33 BUKB 2020 1555 5555 55\nBank: Smoke Test Bank', 0, true) returning id;" | tr -d '[:space:]')"
+PM_ID="$(psql "$DB_URL" -v ON_ERROR_STOP=1 -q -t -A -c "insert into public.payment_methods (name, instructions, sort_order, active) values ('$PM_NAME', E'Account title: DG AURA Smoke\nIBAN: GB33 BUKB 2020 1555 5555 55\nBank: Smoke Test Bank', 0, true) returning id;" | head -n 1 | tr -d '[:space:]')"
 if [ -z "$PM_ID" ]; then
   echo "[smoke-checkout] could not insert temporary payment method"
   exit 1
@@ -119,8 +119,8 @@ for needle in \
   "B. Payment instructions" \
   "C. Payment proof + account" \
   "Digital Business Starter Bundle" \
-  '$149.00' \
-  "Transfer exactly \$149.00 USD" \
+  '$79.00' \
+  "Transfer exactly \$79.00 USD" \
   "Any sender-side fees are your responsibility." \
   "Delivery within 24 hours of your order." \
   "Bank-transfer reference" \
