@@ -2,9 +2,9 @@
 
 ## Software Specification Document
 
-**Version:** 1.5.2 (storefront & data-driven product catalog; T0.9 deployment-spike waiver; `products_public.sort_order` errata)
+**Version:** 1.6 (checkout errata: nullable customer fields for pre-created `awaiting_payment` orders, E3/E4 retry counter, checkout helper RPCs)
 **Date:** 2026-12-17
-**Status:** ✅ Approved (v1.1) — v1.2 = consistency fixes; v1.3 = hosting-constraint errata; v1.4 = actual Hostinger resources & deployment verification; v1.5 = five-page storefront + database-driven categories; v1.5.1 = T0.9 deployment-spike waiver (deployment checks move to first deploy/M8); v1.5.2 = `products_public` view exposes `products.sort_order` so listing sorts can use the FR-1.6 tiebreaker
+**Status:** ✅ Approved (v1.1) — v1.2 = consistency fixes; v1.3 = hosting-constraint errata; v1.4 = actual Hostinger resources & deployment verification; v1.5 = five-page storefront + database-driven categories; v1.5.1 = T0.9 deployment-spike waiver (deployment checks move to first deploy/M8); v1.5.2 = `products_public` view exposes `products.sort_order` so listing sorts can use the FR-1.6 tiebreaker; v1.6 = checkout errata (pre-created orders, retry counter)
 **Domain:** `digiaura.digital` *(confirmed)*
 
 ### Revision history
@@ -19,6 +19,7 @@
 | 1.5 | 2026-12-17 | **Storefront & data-driven catalog** — navigation reduced to five pages (`Home · Digital Assets · Ebooks · About · Contact`); `/` is a real homepage (brand intro, featured offer, newest 8 products) instead of the Workflow page. New `categories` table (self-referencing, max depth 2) replaces the hardcoded `products.category` enum; two fixed roots (Digital Assets, Ebooks) with admin-managed subcategories. Listings gained **search, subcategory filter, price range and sorting** (newest default) on one reusable listing component; `/product/[slug]` covers both roots. Offer is no longer a category — it becomes `products.is_featured_offer` (+ partial unique index, compare-at price kept) and is promoted on Home. Courses become a Digital Assets subcategory (still downloadable, no LMS). New `/about`, `/contact`; 301 redirects for `/workflow`, `/ebook`, `/course`, `/offer`. New admin Category Management (FR-6.8); category deactivation hides its products. Migration/backfill for existing products, RLS/view updates, seed catalog, risks R11–R13 and acceptance criteria expanded to **AC-1–AC-21** (the earlier M1/M2/checkout/duplicate-transaction tests are preserved inside AC-17). |
 | 1.5.1 | 2026-12-17 | **T0.9 deployment-spike waiver (owner decision):** the Hostinger deployment spike is skipped. The deployment checks specified in v1.4 (production build, startup, standalone static copy, RAM under load, concurrent requests, complete 5 MB screenshot upload, no unexpected restarts, 40-process behaviour) are verified on the real application at first Hostinger deployment / M8 before launch. Assumption 8, R1, R12 and AC-21 updated to drop the T0.9 gate; no functional requirement changed. |
 | 1.5.2 | 2026-12-17 | **Errata (no requirement change):** `products_public` now also exposes `products.sort_order` (migration `0005_products_public_sort_order.sql`, appended to the view definition in Appendix A §8c). FR-1.6 requires `products.sort_order` as the first tiebreaker for listing sorts, but the v1.5 view omitted the column; the added column makes the single-view query implement FR-1.6 exactly (primary sort, then `sort_order`, `created_at desc`, `id`). |
+| 1.6 | 2026-12-17 | **Checkout errata (no requirement change):** FR-4.1 pre-creates an `awaiting_payment` order at checkout open, before the customer has an account or has filled Section C, so the §5 `orders` columns `user_id`, `full_name`, `email` and `phone` are **nullable while `status = 'awaiting_payment'`** and become required on submission (check constraint `orders_submitted_required`, migration `0006_checkout_precreated_order.sql`). The same migration adds `delivery_email_attempts` (counter for the hourly ≤3 E3/E4 retry, plan.md §3) and three service-role-only helper RPCs used by checkout: `admin_email_blocked(email)` (FR-4.5 admin-email block), `auth_user_id_by_email(email)` (existing-account lookup without enumeration) and `otp_claim_attempt(order, email)` (atomic increment-and-check of the 5 verification attempts, FR-4.6). Appendix A §5 conditional update now claims a guest order at submit (`and (user_id is null or user_id = $user_id)`). |
 
 ---
 
@@ -405,15 +406,15 @@ create table orders (
   order_no               text not null unique
                          default 'DGA-' || to_char(now(),'YYYY') || '-'
                                 || lpad(nextval('order_no_seq')::text, 5, '0'),
-  user_id                uuid not null references profiles(id),
+  user_id                uuid references profiles(id),   -- null while awaiting_payment (guest checkout open); set at submit
   product_id             uuid not null references products(id),
   product_title          text not null,        -- S4 snapshot
   payment_method_id      uuid references payment_methods(id),
   payment_method_name    text,                 -- S4 snapshot
   amount_usd             numeric(10,2) not null,   -- snapshotted server-side (M2)
-  full_name              text not null,
-  email                  text not null,        -- snapshot
-  phone                  text not null,
+  full_name              text,                 -- required once submitted
+  email                  text,                 -- snapshot; required once submitted
+  phone                  text,                 -- required once submitted
   transaction_id         text,
   screenshot_path        text,                 -- bucket: payment-proofs (private)
   status                 text not null default 'awaiting_payment'
@@ -425,10 +426,16 @@ create table orders (
   download_token_hash    text,                 -- S1: hashed per-order token (E3 link)
   delivery_email_sent_at timestamptz,
   delivery_email_error   text,
+  delivery_email_attempts int not null default 0 check (delivery_email_attempts >= 0),  -- E3/E4 retry counter (0006)
   last_downloaded_at     timestamptz,          -- S1 audit
   download_count         int not null default 0,
   created_at             timestamptz default now(),
-  updated_at             timestamptz default now()
+  updated_at             timestamptz default now(),
+  -- 0006: a submitted order must carry its customer + account (FR-4.4/FR-4.5)
+  constraint orders_submitted_required check (
+    status = 'awaiting_payment'
+    or (user_id is not null and full_name is not null and email is not null and phone is not null)
+  )
 );
 create index orders_user_idx        on orders (user_id);
 create index orders_status_created_idx on orders (status, created_at);   -- queue + >20h highlight
@@ -451,6 +458,7 @@ create unique index orders_one_txn  on orders (payment_method_id, transaction_id
 - `order_no` uniqueness comes from a Postgres sequence (no app-code races, S4); the year segment is cosmetic (no yearly reset).
 - **Idempotency (M6):** the pre-created order id is the idempotency token; `WHERE status='awaiting_payment'` makes submission exactly-once. No separate `idempotency_key` column (documented deviation — redundant under M3's design).
 - **Errata — plan-level additions (v1.2):** `plan.md`/`task.md` extend this schema with the **`otp_codes`** table (custom HMAC-keyed OTP, no client RLS policies), the **`rate_limits`** table (DB-backed counters for OTP/login), **bucket-level `file_size_limit` (5 MB) + `allowed_mime_types`** on `payment-proofs`, a **global daily OTP send cap**, **`download_token_hash` expiry (90 days) + 50-download cap**, and **hourly retry (≤3) of failed E3/E4** sends. These hardening items are additive and do not change any approved requirement; full detail in plan.md §3–4.
+- **Checkout errata (v1.6, migration `0006`):** pre-created `awaiting_payment` orders are inserted with only `product_id`, `product_title`, `amount_usd` and optionally `user_id`, so `user_id`/`full_name`/`email`/`phone` are nullable until submission (constraint `orders_submitted_required`); `delivery_email_attempts` counts E3/E4 retry attempts (cron stops at 3 and leaves `delivery_email_error` flagged); helper RPCs `admin_email_blocked(text)`, `auth_user_id_by_email(text)` and `otp_claim_attempt(uuid, text)` are `security definer` and executable by `service_role` only.
 - **Catalog model (v1.5):** `categories` is self-referencing with a hard **depth limit of 2** — the two roots are seeded and immutable, subcategories are admin data. A product stores exactly **one** `category_id`, always pointing at a subcategory; the root category is derived through `parent_id` (no duplicated root column, so the two can never disagree). Category slugs are globally unique; names are unique within a root.
 - **Offer model (v1.5):** the featured deal is a normal product with `is_featured_offer = true` and a compare-at price; the partial unique index keeps at most one published featured offer. It uses the same checkout, order and download paths as every other product — no parallel offer entity, no second payment flow.
 - **Visibility (v1.5):** a product is customer-visible only when `status = 'published'` **and** its subcategory `is_active`. Enforced in RLS (products policy) and in the `products_public` view, so listings, detail pages and the Home sections cannot disagree.
@@ -819,12 +827,13 @@ create policy payment_logos_public_read on storage.objects
 -- ═══════════════════════════════════════════════════════════════════
 --   update orders
 --      set status = 'pending',
+--          user_id = $user_id,                  -- claims a guest order (user_id null) at submit (0006)
 --          payment_method_id = $pm, payment_method_name = $pm_name,
 --          transaction_id = $txn, screenshot_path = $path,
---          full_name = $name, phone = $phone, updated_at = now()
+--          full_name = $name, email = $email, phone = $phone, updated_at = now()
 --    where id = $order_id
 --      and status = 'awaiting_payment'          -- exactly-once guard
---      and user_id = $user_id
+--      and (user_id is null or user_id = $user_id)
 --  returning *;
 --   → 0 rows: already submitted or purged → friendly error, no writes.
 --   Price (amount_usd) and product_title are NEVER updated here (M2).
@@ -969,4 +978,4 @@ grant select on public.products_public to anon, authenticated;
 
 ---
 
-*End of specification v1.5.2. Next artifact after approval: `plan.md` (implementation plan), then `task.md` (task breakdown).*
+*End of specification v1.6. Next artifact after approval: `plan.md` (implementation plan), then `task.md` (task breakdown).*
