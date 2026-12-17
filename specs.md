@@ -2,9 +2,9 @@
 
 ## Software Specification Document
 
-**Version:** 1.5.1 (storefront & data-driven product catalog; T0.9 deployment-spike waiver)
+**Version:** 1.5.2 (storefront & data-driven product catalog; T0.9 deployment-spike waiver; `products_public.sort_order` errata)
 **Date:** 2026-12-17
-**Status:** ✅ Approved (v1.1) — v1.2 = consistency fixes; v1.3 = hosting-constraint errata; v1.4 = actual Hostinger resources & deployment verification; v1.5 = five-page storefront + database-driven categories; v1.5.1 = T0.9 deployment-spike waiver (deployment checks move to first deploy/M8)
+**Status:** ✅ Approved (v1.1) — v1.2 = consistency fixes; v1.3 = hosting-constraint errata; v1.4 = actual Hostinger resources & deployment verification; v1.5 = five-page storefront + database-driven categories; v1.5.1 = T0.9 deployment-spike waiver (deployment checks move to first deploy/M8); v1.5.2 = `products_public` view exposes `products.sort_order` so listing sorts can use the FR-1.6 tiebreaker
 **Domain:** `digiaura.digital` *(confirmed)*
 
 ### Revision history
@@ -18,6 +18,7 @@
 | 1.4 | 2026-12-15 | **Actual Hostinger resources recorded** — 1 GB RAM, 1 vCPU, 10 GB disk, max 40 processes, PHP workers 20 (not applicable to Node.js), 100 GB/month bandwidth, Singapore; `output: "standalone"`. Manual 24-hour delivery clarified: no automated delivery scheduler, hourly **maintenance** work (cleanup, orphan uploads, failed email retries) via GitHub Actions. Deployment spike (T0.9) acceptance checks added: production build, startup, standalone deployment, RAM under load, concurrent customer/admin requests, complete 5 MB screenshot, no unexpected restarts, 40-process-limit behaviour. AC-13 expanded; R1/assumption 8/§7 updated. |
 | 1.5 | 2026-12-17 | **Storefront & data-driven catalog** — navigation reduced to five pages (`Home · Digital Assets · Ebooks · About · Contact`); `/` is a real homepage (brand intro, featured offer, newest 8 products) instead of the Workflow page. New `categories` table (self-referencing, max depth 2) replaces the hardcoded `products.category` enum; two fixed roots (Digital Assets, Ebooks) with admin-managed subcategories. Listings gained **search, subcategory filter, price range and sorting** (newest default) on one reusable listing component; `/product/[slug]` covers both roots. Offer is no longer a category — it becomes `products.is_featured_offer` (+ partial unique index, compare-at price kept) and is promoted on Home. Courses become a Digital Assets subcategory (still downloadable, no LMS). New `/about`, `/contact`; 301 redirects for `/workflow`, `/ebook`, `/course`, `/offer`. New admin Category Management (FR-6.8); category deactivation hides its products. Migration/backfill for existing products, RLS/view updates, seed catalog, risks R11–R13 and acceptance criteria expanded to **AC-1–AC-21** (the earlier M1/M2/checkout/duplicate-transaction tests are preserved inside AC-17). |
 | 1.5.1 | 2026-12-17 | **T0.9 deployment-spike waiver (owner decision):** the Hostinger deployment spike is skipped. The deployment checks specified in v1.4 (production build, startup, standalone static copy, RAM under load, concurrent requests, complete 5 MB screenshot upload, no unexpected restarts, 40-process behaviour) are verified on the real application at first Hostinger deployment / M8 before launch. Assumption 8, R1, R12 and AC-21 updated to drop the T0.9 gate; no functional requirement changed. |
+| 1.5.2 | 2026-12-17 | **Errata (no requirement change):** `products_public` now also exposes `products.sort_order` (migration `0005_products_public_sort_order.sql`, appended to the view definition in Appendix A §8c). FR-1.6 requires `products.sort_order` as the first tiebreaker for listing sorts, but the v1.5 view omitted the column; the added column makes the single-view query implement FR-1.6 exactly (primary sort, then `sort_order`, `created_at desc`, `id`). |
 
 ---
 
@@ -934,7 +935,8 @@ select
   sub.slug   as subcategory_slug,
   root.id    as root_category_id,
   root.name  as root_category_name,
-  root.slug  as root_category_slug
+  root.slug  as root_category_slug,
+  p.sort_order -- tiebreaker for listing sorts (FR-1.6; migration 0005)
 from public.products p
 join public.categories sub  on sub.id  = p.category_id
 join public.categories root on root.id = sub.parent_id
