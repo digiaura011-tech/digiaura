@@ -1,12 +1,14 @@
 /**
- * Checkout email hooks (M3 stubs for E0 / E1 / E2 and the E3 / E4 retry hook).
+ * Checkout email hooks (E0 / E1 / E2 and the E3 / E4 retry hook).
  *
- * M4 replaces `deliverEmailStub` with the Resend client + branded templates
- * (lib/email/resend.ts, lib/email/templates/). Until then:
- *  - EMAIL_DEV_MODE=true  -> logs the full payload (including the OTP code, for
- *    local development only — production rejects EMAIL_DEV_MODE=true in lib/env.ts)
- *  - EMAIL_DEV_MODE=false -> logs metadata only and reports success, so CI smoke
- *    and integration runs can complete the flow with stub emails.
+ * M4: production sends go through `createResendSender` in `lib/email/resend.ts`
+ * (Resend API + branded templates in `lib/email/templates/`), which is the
+ * default sender of the checkout/OTP/hourly cores. This module keeps the
+ * payload/sender types plus `deliverEmailStub` for tests:
+ *  - EMAIL_DEV_MODE=true  -> the Resend sender logs the full payload (including
+ *    the OTP code, local development only — production rejects EMAIL_DEV_MODE=true)
+ *  - deliverEmailStub     -> logs metadata only and reports success, so a test
+ *    can complete a flow without any network call.
  *
  * No server-only imports: integration tests import this module under tsx.
  */
@@ -65,8 +67,9 @@ function recipientLabel(to: string | string[]): string {
 }
 
 /**
- * Stub sender used until M4. Never throws: delivery failures are reported via
- * `{ ok: false, error }` so callers can compensate/log without crashing.
+ * Always-successful metadata-only sender for tests and non-production flows.
+ * Never throws: delivery failures are reported via `{ ok: false, error }` so
+ * callers can compensate/log without crashing.
  */
 export const deliverEmailStub: EmailSender = async (payload) => {
   try {
