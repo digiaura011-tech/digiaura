@@ -39,6 +39,16 @@ import {
 } from "@/lib/checkout/service";
 import type { EmailPayload, EmailSender } from "@/lib/email/hooks";
 import { hashOtpCode, OTP_MAX_ATTEMPTS } from "@/lib/otp";
+import { changePasswordCore } from "@/lib/auth/password";
+import {
+  DOWNLOAD_MAX_COUNT,
+  downloadTokenExpiry,
+  hashDownloadToken,
+  issueDownloadToken,
+  mintDownloadToken,
+  requestDownloadCore,
+  revokeDownloadToken,
+} from "@/lib/download";
 
 function loadDotEnvLocal(): void {
   const file = path.join(process.cwd(), ".env.local");
@@ -1856,6 +1866,254 @@ async function main(): Promise<void> {
       .update({ status: "pending" })
       .eq("id", order.orderId);
     assert(Boolean(result.error), "check constraint rejects pending order without customer/account");
+  });
+
+  // ── M5: account & downloads (T5.4/T5.5, AC-17h "Download works") ──────────
+  await test("download core: session + token auth, expiry, revocation, 50-cap and audit (AC-17h)", async () => {
+    assert(existingUserId, "existing test account is available for the download test");
+
+    // Fresh product with a real object in the private `products` bucket —
+    // never mutate a seed product's file_path.
+    const category = await ok(
+      "subcategory for the download test product",
+      service
+        .from("categories")
+        .select("id")
+        .not("parent_id", "is", null)
+        .limit(1)
+        .maybeSingle<{ id: string }>(),
+    );
+    const objectPath = `dl-test-${suffix}/deliverable.txt`;
+    const bytes = Buffer.from("DG AURA M5 download integration test\n");
+    const uploaded = await service.storage.from("products").upload(objectPath, bytes, {
+      contentType: "text/plain",
+      upsert: false,
+    });
+    if (uploaded.error) throw new Error(`upload test deliverable: ${uploaded.error.message}`);
+
+    let dlOrderId: string | null = null;
+    let dlProductId: string | null = null;
+    try {
+      const dlProduct = await ok(
+        "insert download test product",
+        service
+          .from("products")
+          .insert({
+            category_id: category.id,
+            title: "M5 Download Test Product",
+            slug: `dl-test-${suffix}`,
+            tagline: "Temporary integration-test deliverable",
+            description: "Created and removed by the M5 download integration test.",
+            price_usd: 5,
+            status: "draft",
+            file_path: objectPath,
+            file_name: "deliverable.txt",
+            file_size_bytes: bytes.length,
+          })
+          .select("id, title")
+          .single(),
+      );
+      dlProductId = dlProduct.id as string;
+
+      const orderRow = await ok(
+        "insert approved download order",
+        service
+          .from("orders")
+          .insert({
+            user_id: existingUserId,
+            product_id: dlProductId,
+            product_title: dlProduct.title,
+            amount_usd: 5,
+            full_name: "Download Test",
+            email: `${PREFIX}dl-${suffix}@example.test`,
+            phone: TEST_PHONE,
+            status: "approved",
+          })
+          .select("id")
+          .single(),
+      );
+      dlOrderId = orderRow.id as string;
+      trackOrder(dlOrderId);
+
+      // 1) Owning session (the /account Download button path).
+      const bySession = await requestDownloadCore({
+        admin: service,
+        orderId: dlOrderId,
+        userId: existingUserId,
+      });
+      if (!bySession.ok) throw new Error(`session download failed: ${bySession.reason}`);
+      assert(
+        bySession.url.includes("/storage/v1/object/sign/products/"),
+        "signed URL points at the private products bucket",
+      );
+      assertEqual(bySession.fileName, "deliverable.txt", "file name for Content-Disposition");
+
+      // Audit fields recorded (FR-9.1).
+      const audited = await ok(
+        "read download audit fields",
+        service
+          .from("orders")
+          .select("download_count, last_downloaded_at")
+          .eq("id", dlOrderId)
+          .single(),
+      );
+      assertEqual(Number(audited.download_count), 1, "download_count incremented");
+      assert(audited.last_downloaded_at, "last_downloaded_at recorded");
+
+      // 2) Identity rules: none -> 401, stranger -> 403, unknown id -> 404.
+      const anonymous = await requestDownloadCore({ admin: service, orderId: dlOrderId });
+      assert(!anonymous.ok && anonymous.reason === "unauthorized", "no identity -> unauthorized");
+      const stranger = await requestDownloadCore({
+        admin: service,
+        orderId: dlOrderId,
+        userId: randomUUID(),
+      });
+      assert(!stranger.ok && stranger.reason === "forbidden", "other user -> forbidden");
+      const missing = await requestDownloadCore({
+        admin: service,
+        orderId: "00000000-0000-4000-8000-000000000099",
+        userId: existingUserId,
+      });
+      assert(!missing.ok && missing.reason === "not_found", "unknown order -> not_found");
+
+      // 3) Token path (the E3 link, logged out).
+      const issued = await issueDownloadToken({ admin: service, orderId: dlOrderId });
+      if (!issued.ok) throw new Error(`token issue failed: ${issued.reason}`);
+      const storedHash = await ok(
+        "read stored token hash",
+        service.from("orders").select("download_token_hash").eq("id", dlOrderId).single(),
+      );
+      assertEqual(
+        storedHash.download_token_hash,
+        hashDownloadToken(issued.token),
+        "only the SHA-256 hash is stored",
+      );
+
+      const byToken = await requestDownloadCore({
+        admin: service,
+        orderId: dlOrderId,
+        token: issued.token,
+      });
+      assert(byToken.ok, `token download failed: ${byToken.ok ? "" : byToken.reason}`);
+
+      const tampered = await requestDownloadCore({
+        admin: service,
+        orderId: dlOrderId,
+        token: `${issued.token}x`,
+      });
+      assert(!tampered.ok && tampered.reason === "forbidden", "tampered token -> forbidden");
+      const foreign = mintDownloadToken();
+      const unknownToken = await requestDownloadCore({
+        admin: service,
+        orderId: dlOrderId,
+        token: foreign.token,
+      });
+      assert(!unknownToken.ok && unknownToken.reason === "forbidden", "unissued token -> forbidden");
+
+      // 4) Expiry (90 days, FR-9.1) -> token_expired.
+      await service
+        .from("orders")
+        .update({ download_token_expires_at: "2026-01-01T00:00:00.000Z" })
+        .eq("id", dlOrderId);
+      const expired = await requestDownloadCore({
+        admin: service,
+        orderId: dlOrderId,
+        token: issued.token,
+      });
+      assert(!expired.ok && expired.reason === "token_expired", "expired token -> token_expired");
+      await service
+        .from("orders")
+        .update({ download_token_expires_at: downloadTokenExpiry(new Date()) })
+        .eq("id", dlOrderId);
+
+      // 5) 50-download cap on the token path; the owner's session path stays open.
+      await service
+        .from("orders")
+        .update({ download_count: DOWNLOAD_MAX_COUNT })
+        .eq("id", dlOrderId);
+      const capped = await requestDownloadCore({
+        admin: service,
+        orderId: dlOrderId,
+        token: issued.token,
+      });
+      assert(!capped.ok && capped.reason === "download_limit", "50-download cap enforced");
+      const afterCap = await requestDownloadCore({
+        admin: service,
+        orderId: dlOrderId,
+        userId: existingUserId,
+      });
+      assert(afterCap.ok, "session download unaffected by the token cap");
+
+      // 6) Revocation kills the link immediately (FR-9.3).
+      await revokeDownloadToken({ admin: service, orderId: dlOrderId });
+      const revoked = await requestDownloadCore({
+        admin: service,
+        orderId: dlOrderId,
+        token: issued.token,
+      });
+      assert(!revoked.ok && revoked.reason === "token_revoked", "revoked token -> token_revoked");
+
+      // 7) Only approved orders deliver (FR-9.1).
+      await service.from("orders").update({ status: "pending" }).eq("id", dlOrderId);
+      const notApproved = await requestDownloadCore({
+        admin: service,
+        orderId: dlOrderId,
+        userId: existingUserId,
+      });
+      assert(
+        !notApproved.ok && notApproved.reason === "not_approved",
+        "pending order -> not_approved",
+      );
+      await service.from("orders").update({ status: "approved" }).eq("id", dlOrderId);
+    } finally {
+      // Order first (FK), then product, then the storage object.
+      if (dlOrderId) await service.from("orders").delete().eq("id", dlOrderId);
+      if (dlProductId) await service.from("products").delete().eq("id", dlProductId);
+      await service.storage.from("products").remove([objectPath]);
+    }
+  });
+
+  await test("changePasswordCore requires the current password (AC-17h password change)", async () => {
+    const email = `${PREFIX}pw-${suffix}@example.test`;
+    const created = await service.auth.admin.createUser({
+      email,
+      password: "Initial-Pass!2345",
+      email_confirm: true,
+      user_metadata: { full_name: "Password Test" },
+    });
+    if (created.error || !created.data.user) {
+      throw new Error(`create password-test user failed: ${created.error?.message ?? "no user"}`);
+    }
+    tracked.userIds.add(created.data.user.id);
+
+    const client = createClient(url, anonKey, { auth: { ...baseAuth } });
+
+    const wrong = await changePasswordCore({
+      supabase: client,
+      email,
+      currentPassword: "Not-The-Right-1",
+      newPassword: "Brand-New-Pass!1",
+    });
+    assert(!wrong.ok && wrong.code === "wrong_current", "wrong current password rejected");
+
+    const changed = await changePasswordCore({
+      supabase: client,
+      email,
+      currentPassword: "Initial-Pass!2345",
+      newPassword: "Brand-New-Pass!1",
+    });
+    assert(changed.ok, "correct current password changes the password");
+
+    const oldLogin = await client.auth.signInWithPassword({
+      email,
+      password: "Initial-Pass!2345",
+    });
+    assert(Boolean(oldLogin.error), "old password no longer signs in");
+    const newLogin = await client.auth.signInWithPassword({
+      email,
+      password: "Brand-New-Pass!1",
+    });
+    assert(Boolean(newLogin.data.session), "new password signs in");
   });
 }
 

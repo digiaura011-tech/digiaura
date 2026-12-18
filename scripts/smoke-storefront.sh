@@ -77,6 +77,30 @@ expect_redirect() {
   fail "GET $path expected 301 $expected_location, got $code '$location'"
 }
 
+# Same as expect_redirect but with an explicit status (proxy redirects are 307).
+expect_redirect_status() {
+  local path="$1" expected_code="$2" expected_location="$3" code location
+  code="$(curl -sS -o /dev/null -D "$HEADERS" -w '%{http_code}' "$BASE_URL$path")"
+  location="$(grep -i '^location:' "$HEADERS" | head -1 | tr -d '\r' | sed 's/^[Ll]ocation: *//')"
+  if [ "$code" = "$expected_code" ] && printf '%s' "$location" | grep -qF -- "$expected_location"; then
+    pass "GET $path -> $expected_code $location"
+  else
+    fail "GET $path expected $expected_code with '$expected_location', got $code '$location'"
+  fi
+}
+
+# Header assertion for non-200 responses (e.g. the download route's 401/404).
+expect_status_header() {
+  local path="$1" expected_code="$2" header="$3" expected="$4" code value
+  code="$(curl -sS -o /dev/null -D "$HEADERS" -w '%{http_code}' "$BASE_URL$path")"
+  value="$(grep -i "^$header:" "$HEADERS" | head -1 | tr -d '\r' | sed "s/^[^:]*: *//")"
+  if [ "$code" = "$expected_code" ] && printf '%s' "$value" | grep -qiF -- "$expected"; then
+    pass "GET $path ($code) header $header includes: $expected"
+  else
+    fail "GET $path expected $expected_code with $header '$expected', got $code '$value'"
+  fi
+}
+
 expect_header() {
   local path="$1" header="$2" expected="$3" code value
   code="$(fetch "$path")"
@@ -247,6 +271,29 @@ expect_header "/" "permissions-policy" "camera=()"
 expect_header "/" "content-security-policy-report-only" "default-src 'self'"
 expect_header "/" "content-security-policy-report-only" "https://*.supabase.co"
 expect_header "/product/lead-follow-up-automation" "content-security-policy-report-only" "challenges.cloudflare.com"
+
+echo "[smoke] Account area + download route (M5: T5.1-T5.4, AC-17h)"
+expect_status "/login" 200
+fetch "/login" >/dev/null
+if grep -q '<meta name="robots" content="noindex' "$BODY"; then pass "GET /login robots meta is noindex"; else fail "GET /login robots meta is missing noindex"; fi
+expect_contains "/login" "Sign in"
+expect_contains "/login" "Forgot your password?"
+expect_contains "/login" "turnstile-container"
+expect_status "/forgot-password" 200
+fetch "/forgot-password" >/dev/null
+if grep -q '<meta name="robots" content="noindex' "$BODY"; then pass "GET /forgot-password robots meta is noindex"; else fail "GET /forgot-password robots meta is missing noindex"; fi
+expect_contains "/forgot-password" "Send reset link"
+expect_status "/reset-password" 200
+expect_contains "/reset-password" "Set new password"
+# Signed-out /account is bounced to /login by proxy.ts (FR-5.1).
+expect_redirect_status "/account" "307" "/login"
+expect_redirect_status "/account" "307" "next="
+# Download route: no session and no token -> 401, bad id -> 404, both no-referrer (FR-9).
+expect_status "/api/download/00000000-0000-4000-8000-000000000099" 401
+expect_status_header "/api/download/00000000-0000-4000-8000-000000000099" 401 "referrer-policy" "no-referrer"
+expect_status "/api/download/not-a-uuid" 404
+# Unknown order is 404 with or without a token — no probing for live orders.
+expect_status "/api/download/00000000-0000-4000-8000-000000000099?token=wrong-token" 404
 
 echo "[smoke] passed=$PASSED failed=$FAILED"
 [ "$FAILED" = "0" ]
