@@ -28,7 +28,7 @@ Rules:
 - **Do not implement anything that is not in `specs.md`/`plan.md`.** If a change is
   genuinely required, update the documents first, then the code.
 - **Documentation is versioned**: `specs.md` (currently **v1.6**), `plan.md` (**v1.6**)
-  and `task.md` (**v1.12**). Every edit gets a revision-history entry and the
+  and `task.md` (**v1.13**). Every edit gets a revision-history entry and the
   cross-references/versions are updated together.
 - Keep traceability consistent: AC-1…AC-21 in `specs.md` §12 map to plan phases
   (`plan.md` §5) and tasks (`task.md` traceability table).
@@ -37,7 +37,7 @@ Rules:
 
 ## Current status
 
-- `specs.md` v1.6, `plan.md` v1.6 and `task.md` v1.12 are aligned (five-page
+- `specs.md` v1.6, `plan.md` v1.6 and `task.md` v1.13 are aligned (five-page
   storefront, data-driven categories, checkout errata/migration `0006`, AC-1…AC-21).
 - **M0 (accounts/infrastructure) is in progress** — T0.1 done (Supabase Free, keys
   verified); T0.2/T0.3 partly evidenced (plan + DNS verified, Node.js app mapping and
@@ -67,8 +67,21 @@ Rules:
   `5f96e8e` green: `checks` (lint, typecheck, **67** unit tests, `next build` +
   standalone static copy), `rls` (migrations `0001`–`0006`, **21/21**), `smoke`
   (checkout integration **16/16**, storefront **107/107**, state-change **18/18**,
-  checkout HTTP **40/40**, Lighthouse ≥ 85). Next: **M4 email system**
-  (T4.1–T4.7).
+  checkout HTTP **40/40**, Lighthouse ≥ 85).
+- **M4 (email) code is complete and evidenced except T4.4** — T4.1–T4.3 and
+  T4.5–T4.7 closed (commits `3fc429c`–`e15734f`): Resend client
+  `lib/email/resend.ts` (post-commit `{ok,error}`, `EMAIL_DEV_MODE` payload
+  logger, durable daily quota counter `email:day:<UTC date>` at 100/day with a
+  70% warning) + branded escaped E0–E4 templates `lib/email/templates/` + runbook
+  `docs/ops-runbook.md` (quota math ~4 emails/order ⇒ ~20 orders/day, Supabase
+  SMTP 30 msg/h, 70–80% upgrade procedure) + AC-17e failure test. Checkout/OTP/
+  hourly cores now default to the Resend sender. Real E0/E1/E2 sends verified
+  via Resend test sender (3 sends, quota log `sent=3/100`); CI run
+  **`50374569591`** green (`checks` 86 unit tests + `next build`, `rls` 21/21,
+  `smoke` checkout integration **17/17**, storefront 107/107, states 18/18,
+  checkout HTTP 40/40). **T4.4 open** (Supabase custom SMTP for E5 + real reset)
+  blocked on **T0.4** Resend domain verification/DNS. Next: **M5 account &
+  downloads** (T5.1–T5.6).
 
 ## Task discipline
 

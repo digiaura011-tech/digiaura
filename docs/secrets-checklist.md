@@ -211,6 +211,37 @@ Local-only values live in `.env.local` (gitignored, never committed):
 - **Docs:** `task.md` **v1.12** closes T3.1–T3.13 (T3.14 deferred to T8.1);
   `specs.md` v1.6 and `plan.md` v1.6 unchanged; `AGENTS.md` status updated.
 
+## M4 email verification (2026-12-19)
+
+- **Code:** commits `3fc429c` (Resend client + E0–E4 templates), `efd2524`
+  (unit + AC-17e integration tests), `09ed7fd` (ops runbook), `e15734f`
+  (checkout/OTP/hourly cores default to the Resend sender).
+- **Local checks:** `npm run lint` ✔ · `npm run typecheck` ✔ · `npm test` →
+  7 files / **86 unit tests passed** (new `tests/unit/email.test.ts`, 19 tests:
+  escaping, plain-text fallback, E1 24-hour wording, E2 deep link, E3 no timing
+  claim, quota logging/blocking/best-effort). Local `next build` still blocked by
+  Windows Application Control; CI is the build evidence.
+- **Real sends (Resend test sender, T0.8):** `digiaura.digital` is not yet
+  verified in Resend (T0.4), so E0/E1/E2 were sent from
+  `DG AURA <onboarding@resend.dev>` to `digiaura011@gmail.com` through
+  `createResendSender()` — all three returned `ok:true` with quota log
+  `[email:quota] day=2026-12-18 kind=… sent=N/100` (`sent=3/100` after the run).
+  Delivery of E3/E4 on the real domain waits on T0.4/T8.4.
+- **CI run `50374569591` on `e15734f` green (3 jobs):**
+  - `checks`: lint, typecheck, **86 unit tests**, `next build` + standalone
+    static copy.
+  - `rls`: local Supabase CLI, migrations `0001`–`0006`, **21/21**.
+  - `smoke`: `test:checkout` **17/17** (adds `Resend failure still leaves the
+    order pending with delivery_email_error (AC-17e)`), storefront **107/107**,
+    state-change **18/18**, checkout HTTP **40/40**, Lighthouse ≥ 85.
+- **Runbook:** `docs/ops-runbook.md` — Resend Free limits (100/day, 3 000/month;
+  Supabase auth SMTP 30 msg/hour), quota math (≥4 emails/order ⇒ ~20 orders/day),
+  durable counter location (`rate_limits` bucket `email:day:<UTC date>`), log
+  format, 70–80% alert procedure, troubleshooting table, M8 pending sections.
+- **Docs:** `task.md` **v1.13** closes T4.1–T4.3 + T4.5–T4.7 (T4.4 open,
+  blocked on T0.4); `specs.md` v1.6 and `plan.md` v1.6 unchanged; `AGENTS.md`
+  status updated.
+
 ## Other services
 
 | Task | Service | Status |
@@ -221,6 +252,7 @@ Local-only values live in `.env.local` (gitignored, never committed):
 | T0.5 | Cloudflare Turnstile (site key + secret) | **Done 2026-12-17:** production site key + secret in `.env.local`; secret accepted by `siteverify`, widget `api.js` loads with site key |
 | T0.8 | Resend test sender / dev-mode sending | **Done 2026-12-17:** `onboarding@resend.dev` API send → 200; SMTP login/send OK to `digiaura011@gmail.com` |
 | T0.9 | Deployment spike on Hostinger | **WAIVED by owner 2026-12-17**; checks moved to T8.1 |
+| T4.4 | Supabase custom SMTP → Resend SMTP (E5 password reset) | **Open 2026-12-19:** client/templates ready and E0–E4 sending works; configuring Supabase Auth SMTP + a real E5 reset waits on **T0.4** (Resend domain verification + SPF/DKIM/DMARC for `digiaura.digital`); verified at T8.4 |
 | — | `CRON_SECRET`, `OTP_HMAC_SECRET`, `COOKIE_SECRET`, `EMAIL_DEV_MODE` | Generated in `.env.local` for local dev only; production values still to be set in Hostinger hPanel at T8.1 (generate fresh, never reuse local values) |
 
 ## Production environment variables (Hostinger hPanel)
