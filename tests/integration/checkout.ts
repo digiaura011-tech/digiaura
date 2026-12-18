@@ -1002,6 +1002,81 @@ async function main(): Promise<void> {
     assert(mintAfter.ok === false && mintAfter.code === "already_submitted", "mint refused after submit");
   });
 
+  await test("Resend failure still leaves the order pending with delivery_email_error (AC-17e)", async () => {
+    const order = await createStartedOrder({});
+    const email = `${PREFIX}resendfail-${suffix}@example.test`;
+    const txn = nextTxnId();
+    const { sent, sender } = makeSender();
+
+    const otpReq = await requestCheckoutOtpCore(service, {
+      rawInput: { fullName: "Fail Customer", email, phone: TEST_PHONE },
+      orderId: order.orderId,
+      sessionCookie: order.cookieValue,
+      userId: null,
+      ip: uniqueIp("resendfail-otp"),
+      cookieSecret: COOKIE_SECRET,
+      otpSecret: OTP_SECRET,
+      adminEmails: ADMIN_OTHER,
+      sendEmail: sender,
+    });
+    assert(otpReq.ok, `OTP requested (${otpReq.ok ? "" : otpReq.message})`);
+    const code = otpCodeFrom(sent, order.orderId);
+
+    const pathUploaded = await uploadProofViaSignedUrl({
+      orderId: order.orderId,
+      cookie: order.cookieValue,
+      ext: "png",
+      bytes: await makePng(9),
+    });
+
+    // E1/E2 fail exactly as a Resend outage would (FR-7.3 / AC-17e).
+    const failingSender: EmailSender = async () => ({
+      ok: false,
+      error: "resend 401: API key is invalid",
+    });
+    const result = await submitCheckoutCore({
+      admin: service,
+      rawInput: {
+        fullName: "Fail Customer",
+        email,
+        phone: TEST_PHONE,
+        password: "CheckoutPass!2345",
+        transactionId: txn,
+        paymentMethodId,
+        screenshotPath: pathUploaded,
+        otp: code,
+        turnstileToken: "tok",
+        terms: true,
+      },
+      orderId: order.orderId,
+      sessionCookie: order.cookieValue,
+      userId: null,
+      ip: uniqueIp("resendfail-submit"),
+      cookieSecret: COOKIE_SECRET,
+      otpSecret: OTP_SECRET,
+      turnstileSecret: TURNSTILE_SECRET,
+      adminEmails: ADMIN_OTHER,
+      siteUrl: "https://digiaura.digital",
+      sendEmail: failingSender,
+      fetchImpl: turnstileOk,
+    });
+    assert(result.ok === true, `order submitted despite email failure (${result.ok ? "" : `${result.code}: ${result.message}`})`);
+    if (result.ok && result.session.type === "new") tracked.userIds.add(result.session.userId);
+
+    const row = await ok(
+      "load order after email failure",
+      service.from("orders").select("status, delivery_email_error").eq("id", order.orderId).single(),
+    );
+    assertEqual(row.status, "pending", "order is pending after Resend failure");
+    const error = String(row.delivery_email_error ?? "");
+    assert(error.includes("E1"), `E1 failure recorded (${error})`);
+    assert(error.includes("resend 401"), `Resend error surfaced (${error})`);
+    assert(error.includes("E2"), `E2 failure recorded (${error})`);
+
+    // The proof stays linked: an email problem never rolls back the order.
+    assert(await storageObjectExists(pathUploaded), "proof object kept after email failure");
+  });
+
   await test("double concurrent submit yields exactly one pending order (AC-17d)", async () => {
     const order = await createStartedOrder({});
     const email = `${PREFIX}double-${suffix}@example.test`;
