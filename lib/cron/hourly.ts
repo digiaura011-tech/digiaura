@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { deliverEmailStub, type EmailSender } from "@/lib/email/hooks";
+import type { EmailSender } from "@/lib/email/hooks";
+import { createResendSender } from "@/lib/email/resend";
 
 /**
  * Hourly maintenance job core (T3.12, plan.md §3, specs.md FR-4.3 / Appendix A §6):
@@ -49,7 +50,7 @@ export async function runHourlyMaintenance(deps: {
   const { admin } = deps;
   const now = deps.now ?? new Date();
   const nowIso = now.toISOString();
-  const sendEmail = deps.sendEmail ?? deliverEmailStub;
+  const sendEmail = deps.sendEmail ?? createResendSender({ client: deps.admin });
   const bucket = admin.storage.from(PROOF_BUCKET);
   const errors: string[] = [];
   let purgedOrders = 0;

@@ -14,7 +14,8 @@ import {
   verifyCheckoutSession,
   type CheckoutSession,
 } from "@/lib/checkout/session";
-import { deliverEmailStub, type EmailSender } from "@/lib/email/hooks";
+import type { EmailSender } from "@/lib/email/hooks";
+import { createResendSender } from "@/lib/email/resend";
 import { normalizeOtpEmail, requestOtpCore, verifyOtpCore } from "@/lib/otp";
 import { hitDbRateLimit } from "@/lib/rate-limit";
 import { verifyTurnstile } from "@/lib/turnstile";
@@ -417,7 +418,7 @@ function errorMessage(error: unknown): string {
  *  OTP verify → account resolve → payment method → screenshot sniff + sharp
  *  sanitize (delete on failure) → create account if new → conditional UPDATE
  *  (`status='awaiting_payment'`) with compensation → profile → post-commit
- *  E1/E2 stubs (never fail the order).
+ *  E1/E2 sends (never fail the order).
  */
 export async function submitCheckoutCore(
   params: {
@@ -441,7 +442,7 @@ export async function submitCheckoutCore(
   const { admin, orderId } = params;
   const now = params.now ?? new Date();
   const nowSeconds = Math.floor(now.getTime() / 1000);
-  const sendEmail = params.sendEmail ?? deliverEmailStub;
+  const sendEmail = params.sendEmail ?? createResendSender({ client: admin });
   const bucket = admin.storage.from(PROOF_BUCKET);
 
   const removeUploaded = async (path: string | null): Promise<void> => {
@@ -749,7 +750,7 @@ export async function submitCheckoutCore(
     const productTitle = updated.product_title;
     const amountUsd = Number(updated.amount_usd);
 
-    // 13) Post-commit email hooks E1 + E2 (stubs until M4). Failures are logged
+    // 13) Post-commit email hooks E1 + E2 (Resend, M4). Failures are logged
     //     to the order row and never fail the order (FR-4.9).
     let hookError: string | null = null;
     try {

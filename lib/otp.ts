@@ -1,6 +1,7 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { deliverEmailStub, type EmailSender } from "@/lib/email/hooks";
+import type { EmailSender } from "@/lib/email/hooks";
+import { createResendSender } from "@/lib/email/resend";
 import { hitDbRateLimit } from "@/lib/rate-limit";
 
 /**
@@ -119,7 +120,7 @@ export async function requestOtpCore(
 ): Promise<RequestOtpResult> {
   const email = normalizeOtpEmail(params.email);
   const now = params.now ?? new Date();
-  const sendEmail = params.sendEmail ?? deliverEmailStub;
+  const sendEmail = params.sendEmail ?? createResendSender({ client: admin });
   const globalCap = params.globalCap ?? otpGlobalDailyCap();
 
   try {
@@ -191,7 +192,7 @@ export async function requestOtpCore(
       return { ok: false, code: "error", message: "Something went wrong. Please try again." };
     }
 
-    // E0 hook (stub until M4). A send failure is surfaced so the customer can retry.
+    // E0 hook (Resend, M4). A send failure is surfaced so the customer can retry.
     const delivery = await sendEmail({
       kind: "E0",
       to: email,
