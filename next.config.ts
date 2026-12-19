@@ -12,6 +12,14 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: securityHeaders(),
       },
+      {
+        // Download links hand out short-lived capability URLs (60 s signed
+        // URLs) — they must never leak through a Referer header (plan.md M5,
+        // FR-9). Must follow the global entry: same-key config headers are
+        // last-wins, and route-handler headers are appended after them.
+        source: "/api/download/:orderId",
+        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+      },
     ];
   },
   async redirects() {
