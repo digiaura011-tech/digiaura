@@ -28,7 +28,7 @@ Rules:
 - **Do not implement anything that is not in `specs.md`/`plan.md`.** If a change is
   genuinely required, update the documents first, then the code.
 - **Documentation is versioned**: `specs.md` (currently **v1.6**), `plan.md` (**v1.6**)
-  and `task.md` (**v1.15**). Every edit gets a revision-history entry and the
+  and `task.md` (**v1.16**). Every edit gets a revision-history entry and the
   cross-references/versions are updated together.
 - Keep traceability consistent: AC-1…AC-21 in `specs.md` §12 map to plan phases
   (`plan.md` §5) and tasks (`task.md` traceability table).
@@ -37,7 +37,7 @@ Rules:
 
 ## Current status
 
-- `specs.md` v1.6, `plan.md` v1.6 and `task.md` v1.15 are aligned (five-page
+- `specs.md` v1.6, `plan.md` v1.6 and `task.md` v1.16 are aligned (five-page
   storefront, data-driven categories, checkout errata/migration `0006`,
   download errata/migration `0007`, AC-1…AC-21).
 - **M0 (accounts/infrastructure) is in progress** — T0.1 done (Supabase Free, keys
@@ -96,11 +96,14 @@ Rules:
   `next build`, `rls` 21/21, `smoke` checkout integration **19/19**,
   storefront **123/123**, states 18/18, checkout HTTP 40/40, Lighthouse ≥ 85);
   remote RLS on Cloud **21/21** (`mxtuv9re-9g54k0`). Next: **M6 admin**
-  (T6.1–T6.10) — **T6.1 + T6.2 done 2026-12-19** (commits `da11c7b`,
-  `bbee5b3`, CI `50442549161` green: `promote-admin` script with allowlist +
-  service-role guard, `/admin/mfa` forced TOTP enrollment, proxy routes aal1
-  admins to enrollment; storefront smoke 127/127, 116 unit tests). Real
-  admin promotion runs at T8.3 (cloud auth has no users yet).
+  (T6.1–T6.10) — **T6.1–T6.4 done 2026-12-19** (commits `da11c7b`, `bbee5b3`,
+  `fc0c615`, `7d926b5`, CI `50453550101` green: `promote-admin` script with
+  allowlist + service-role guard, `/admin/mfa` forced TOTP enrollment with
+  proxy routing, guarded `app/admin/layout.tsx` (pending-count badge,
+  `X-Robots-Tag` for `/admin/:path*`), review queue with counters/status+root
+  filters/>20h red highlight; storefront smoke 127/127, **126 unit tests**).
+  Real admin promotion runs at T8.3 (cloud auth has no users yet). Next: T6.5
+  order detail.
 
 ## Task discipline
 
