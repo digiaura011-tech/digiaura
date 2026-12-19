@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { OrderNotes } from "@/components/admin/order-notes";
+import { OrderReviewActions } from "@/components/admin/order-actions";
 import { STATUS_BADGES } from "@/lib/admin/queue";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { NOINDEX_ROBOTS, formatUsdExact } from "@/lib/site";
@@ -294,6 +295,22 @@ export default async function AdminOrderDetailPage({
 
         {/* ── Right: actions (T6.6), notes, review + delivery state ──────── */}
         <div className="space-y-6">
+          <section className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
+            <h2 className="text-base font-semibold text-stone-900">Decision</h2>
+            <p className="mt-1 text-sm text-stone-600">
+              {order.status === "pending"
+                ? "Approve sends the download link (E3); Reject requires a reason and emails it (E4)."
+                : order.status === "approved"
+                  ? "The customer can download from their account — resend the email any time with a fresh link."
+                  : order.status === "awaiting_payment"
+                    ? "The customer has not submitted payment proof yet."
+                    : "A decision has already been recorded on this order."}
+            </p>
+            <div className="mt-3">
+              <OrderReviewActions orderId={order.id} status={order.status} />
+            </div>
+          </section>
+
           <section className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
             <h2 className="text-base font-semibold text-stone-900">Review</h2>
             <dl className="mt-2">
