@@ -12,6 +12,14 @@ export const QUEUE_STATUSES = [
 ] as const;
 export type QueueStatus = (typeof QUEUE_STATUSES)[number];
 
+/** Status badge styling shared by the queue table and the order detail page. */
+export const STATUS_BADGES: Record<string, { label: string; className: string }> = {
+  awaiting_payment: { label: "Awaiting payment", className: "bg-amber-100 text-amber-800" },
+  pending: { label: "Pending review", className: "bg-stone-200 text-stone-700" },
+  approved: { label: "Approved", className: "bg-emerald-100 text-emerald-800" },
+  rejected: { label: "Rejected", className: "bg-red-100 text-red-800" },
+};
+
 export type QueueFilters = {
   status: QueueStatus | "all";
   root: RootSlug | "all";

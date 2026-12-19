@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import {
+  STATUS_BADGES,
   formatAge,
   isOverduePending,
   parseQueueFilters,
@@ -49,13 +51,6 @@ type QueueRow = {
 };
 
 type CategoryRow = { id: string; slug: string; parent_id: string | null };
-
-const STATUS_BADGES: Record<string, { label: string; className: string }> = {
-  awaiting_payment: { label: "Awaiting payment", className: "bg-amber-100 text-amber-800" },
-  pending: { label: "Pending review", className: "bg-stone-200 text-stone-700" },
-  approved: { label: "Approved", className: "bg-emerald-100 text-emerald-800" },
-  rejected: { label: "Rejected", className: "bg-red-100 text-red-800" },
-};
 
 const STATUS_OPTIONS: Array<{ value: QueueStatus | "all"; label: string }> = [
   { value: "all", label: "All statuses" },
@@ -323,7 +318,12 @@ export default async function AdminQueuePage({
                       className={overdue ? "bg-red-50" : "bg-white"}
                     >
                       <td className="px-4 py-3 font-medium text-stone-900">
-                        {row.order_no}
+                        <Link
+                          href={`/admin/orders/${row.id}`}
+                          className="underline decoration-amber-600 decoration-2 underline-offset-4 hover:text-amber-800"
+                        >
+                          {row.order_no}
+                        </Link>
                       </td>
                       <td className="px-4 py-3 text-stone-600">
                         <span className="block">{formatDate(row.created_at)}</span>
