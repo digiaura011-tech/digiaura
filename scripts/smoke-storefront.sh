@@ -288,6 +288,12 @@ expect_contains "/reset-password" "Set new password"
 # Signed-out /account is bounced to /login by proxy.ts (FR-5.1).
 expect_redirect_status "/account" "307" "/login"
 expect_redirect_status "/account" "307" "next="
+# Admin area: signed-out visitors are bounced to /login by proxy.ts, and the
+# MFA page is noindex (FR-6.1/FR-6.2, T6.2).
+expect_redirect_status "/admin" "307" "/login"
+expect_redirect_status "/admin" "307" "next="
+expect_redirect_status "/admin/mfa" "307" "/login"
+expect_redirect_status "/admin/mfa" "307" "next="
 # Download route: no session and no token -> 401, bad id -> 404, both no-referrer (FR-9).
 expect_status "/api/download/00000000-0000-4000-8000-000000000099" 401
 expect_status_header "/api/download/00000000-0000-4000-8000-000000000099" 401 "referrer-policy" "no-referrer"

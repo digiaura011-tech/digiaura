@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { decideMfaEnrollment } from "@/lib/auth/mfa";
+
+describe("decideMfaEnrollment (T6.2)", () => {
+  it("forbids non-admins regardless of session level", () => {
+    expect(
+      decideMfaEnrollment({ hasAdminRole: false, currentLevel: "aal2", hasVerifiedFactor: true }),
+    ).toBe("forbidden");
+    expect(
+      decideMfaEnrollment({ hasAdminRole: false, currentLevel: "aal1", hasVerifiedFactor: false }),
+    ).toBe("forbidden");
+  });
+
+  it("sends an already-verified (aal2) admin straight to /admin", () => {
+    expect(
+      decideMfaEnrollment({ hasAdminRole: true, currentLevel: "aal2", hasVerifiedFactor: true }),
+    ).toBe("already_verified");
+    // aal2 without a listed factor still counts — the session itself is verified
+    expect(
+      decideMfaEnrollment({ hasAdminRole: true, currentLevel: "aal2", hasVerifiedFactor: false }),
+    ).toBe("already_verified");
+  });
+
+  it("routes an aal1 admin to verify when a verified factor exists", () => {
+    expect(
+      decideMfaEnrollment({ hasAdminRole: true, currentLevel: "aal1", hasVerifiedFactor: true }),
+    ).toBe("verify");
+    // a fresh session for an enrolled user still starts at aal1
+    expect(
+      decideMfaEnrollment({ hasAdminRole: true, currentLevel: null, hasVerifiedFactor: true }),
+    ).toBe("verify");
+  });
+
+  it("forces enrollment for an aal1 admin with no verified factor", () => {
+    expect(
+      decideMfaEnrollment({ hasAdminRole: true, currentLevel: "aal1", hasVerifiedFactor: false }),
+    ).toBe("enroll");
+    expect(
+      decideMfaEnrollment({ hasAdminRole: true, currentLevel: null, hasVerifiedFactor: false }),
+    ).toBe("enroll");
+  });
+});

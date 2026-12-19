@@ -6,6 +6,11 @@ import { NextResponse, type NextRequest } from "next/server";
  * Authorization is always re-checked in server actions / route handlers
  * (lib/auth/index.ts requireAdmin / requireUser); this layer just avoids
  * rendering protected pages for unauthenticated or non-admin visitors.
+ *
+ * /admin/mfa is the one exception inside /admin: an admin session that is
+ * still aal1 (password only, no verified TOTP factor yet) is redirected
+ * there to enroll — never to the login page — while every other /admin path
+ * stays locked until the session reaches aal2 (FR-6.1/FR-6.2).
  */
 export async function proxy(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -57,8 +62,29 @@ export async function proxy(request: NextRequest) {
     }
     const { data: levels, error: aalError } =
       await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-    if (aalError || levels?.currentLevel !== "aal2") {
-      return new NextResponse("Forbidden", { status: 403 });
+    const verified = !aalError && levels?.currentLevel === "aal2";
+    const onMfaPage = pathname === "/admin/mfa";
+    const withCookies = (target: NextResponse) => {
+      response.cookies.getAll().forEach((cookie) => target.cookies.set(cookie));
+      return target;
+    };
+
+    if (onMfaPage) {
+      // Already verified — nothing to enroll: go to the admin home.
+      if (verified) {
+        const homeUrl = request.nextUrl.clone();
+        homeUrl.pathname = "/admin";
+        homeUrl.search = "";
+        return withCookies(NextResponse.redirect(homeUrl));
+      }
+      return response;
+    }
+    if (!verified) {
+      // First admin login: force TOTP enrollment before /admin (FR-6.2).
+      const mfaUrl = request.nextUrl.clone();
+      mfaUrl.pathname = "/admin/mfa";
+      mfaUrl.search = "";
+      return withCookies(NextResponse.redirect(mfaUrl));
     }
   }
 
