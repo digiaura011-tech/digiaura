@@ -16,7 +16,8 @@
     "test:watch": "vitest",
     "test:rls": "tsx tests/rls/run.ts",
     "test:checkout": "tsx tests/integration/checkout.ts",
-    "seed": "tsx scripts/seed.ts"
+    "seed": "tsx scripts/seed.ts",
+    "promote-admin": "tsx scripts/promote-admin.ts"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",
