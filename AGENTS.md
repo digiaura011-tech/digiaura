@@ -28,7 +28,7 @@ Rules:
 - **Do not implement anything that is not in `specs.md`/`plan.md`.** If a change is
   genuinely required, update the documents first, then the code.
 - **Documentation is versioned**: `specs.md` (currently **v1.6**), `plan.md` (**v1.6**)
-  and `task.md` (**v1.13**). Every edit gets a revision-history entry and the
+  and `task.md` (**v1.14**). Every edit gets a revision-history entry and the
   cross-references/versions are updated together.
 - Keep traceability consistent: AC-1…AC-21 in `specs.md` §12 map to plan phases
   (`plan.md` §5) and tasks (`task.md` traceability table).
@@ -37,8 +37,9 @@ Rules:
 
 ## Current status
 
-- `specs.md` v1.6, `plan.md` v1.6 and `task.md` v1.13 are aligned (five-page
-  storefront, data-driven categories, checkout errata/migration `0006`, AC-1…AC-21).
+- `specs.md` v1.6, `plan.md` v1.6 and `task.md` v1.14 are aligned (five-page
+  storefront, data-driven categories, checkout errata/migration `0006`,
+  download errata/migration `0007`, AC-1…AC-21).
 - **M0 (accounts/infrastructure) is in progress** — T0.1 done (Supabase Free, keys
   verified); T0.2/T0.3 partly evidenced (plan + DNS verified, Node.js app mapping and
   host settings deferred to first deploy/T8.1); T0.6 done (`.env.example` complete);
@@ -80,8 +81,22 @@ Rules:
   **`50374569591`** green (`checks` 86 unit tests + `next build`, `rls` 21/21,
   `smoke` checkout integration **17/17**, storefront 107/107, states 18/18,
   checkout HTTP 40/40). **T4.4 open** (Supabase custom SMTP for E5 + real reset)
-  blocked on **T0.4** Resend domain verification/DNS. Next: **M5 account &
-  downloads** (T5.1–T5.6).
+  blocked on **T0.4** Resend domain verification/DNS.
+- **M5 (account & downloads) is complete and evidenced** — T5.1–T5.6 closed
+  (commits `5db9a3b`–`dc88c1a`): `/login` (Turnstile + DB-backed per-IP limit),
+  `/forgot-password` + `/reset-password` (E5 PKCE), `/account` orders table
+  (4 statuses + awaiting "Complete payment" + rejection reason),
+  `/api/download/[orderId]` (session-or-token auth, constant-time, identity
+  checked before the order lookup, 60 s signed URL → 302, `Referrer-Policy:
+  no-referrer` via a path-specific `next.config.ts` entry after the global
+  one, 90-day token expiry + 50-download cap, revocable, audit, never streams
+  bytes), download button + E3 share one path, change password + logout.
+  Migration **`0007_download_token_expiry`** applied to Cloud (`0001`–`0007`);
+  CI run **`50437373361`** on `dc88c1a` green (`checks` 106 unit tests +
+  `next build`, `rls` 21/21, `smoke` checkout integration **19/19**,
+  storefront **123/123**, states 18/18, checkout HTTP 40/40, Lighthouse ≥ 85);
+  remote RLS on Cloud **21/21** (`mxtuv9re-9g54k0`). Next: **M6 admin**
+  (T6.1–T6.10).
 
 ## Task discipline
 

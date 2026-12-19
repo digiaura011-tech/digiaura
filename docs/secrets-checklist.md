@@ -5,7 +5,7 @@
 > Local values live in `.env.local` (gitignored). Production values go into Hostinger
 > hPanel **before the first build** (`NEXT_PUBLIC_*` are inlined at build time).
 
-Last updated: 2026-12-17
+Last updated: 2026-12-19
 
 ## Supabase Cloud (T0.1)
 
@@ -242,12 +242,52 @@ Local-only values live in `.env.local` (gitignored, never committed):
   blocked on T0.4); `specs.md` v1.6 and `plan.md` v1.6 unchanged; `AGENTS.md`
   status updated.
 
+## M5 account & downloads verification (2026-12-19)
+
+- **Code:** commits `5db9a3b` (download route + migration `0007` + 15 unit
+  tests), `8b77b0e` (login / password reset / account area), `ffa8143`
+  (integration + smoke coverage), `dc88c1a` (path-specific
+  `Referrer-Policy: no-referrer` for `/api/download/:orderId`).
+- **Local checks:** `npm run lint` ✔ · `npm run typecheck` ✔ · `npm test` →
+  8 files / **106 unit tests passed** (new `tests/unit/auth.test.ts`, 10;
+  `tests/unit/download.test.ts`, 15). Local `next build` still blocked by
+  Windows Application Control; CI is the build evidence.
+- **Cloud migration:** `0007_download_token_expiry.sql` applied to
+  `prcyjgfzvwiuskotinyk` via the Management API (history `0001`–`0007`);
+  verified `orders.download_token_expires_at` (timestamptz),
+  `orders.download_token_hash` (text), `orders.download_count` (int) and
+  partial index `orders_download_token_idx`.
+- **Remote RLS suite after `0007`:** **21/21 PASS, failed=0**
+  (`RLS_TEST_ALLOW_REMOTE=true npm run test:rls`, run `mxtuv9re-9g54k0`).
+- **CI run `50437373361` on `dc88c1a` green (3 jobs):**
+  - `checks`: lint, typecheck, **106 unit tests**, `next build` + standalone
+    static copy.
+  - `rls`: local Supabase CLI, migrations `0001`–`0007`, **21/21**.
+  - `smoke`: `test:checkout` **19/19** (download core session/token/tamper/
+    foreign/expiry/50-cap/revocation/not-approved/audit + change-password
+    wrong-current→success→old-fails→new-signs-in), storefront **123/123**,
+    state-change **18/18**, checkout HTTP **40/40**, Lighthouse ≥ 85
+    (bundle mobile 91/100/96/100, lead mobile 99/100/96/100, desktop both
+    100/100/96/100).
+- **Header fix:** CI run `50382674558` showed the route-appended
+  `Referrer-Policy: no-referrer` losing to the global
+  `strict-origin-when-cross-origin` (config `headers()` are applied first,
+  route headers are appended after, browsers honor the first value) — fixed
+  with a path-specific `headers()` entry after the global one (`dc88c1a`).
+- **Verified behaviour (no production secrets used):** signed-out `/account`
+  → **307** `/login?next=…`; `/api/download/*` without identity → **401**,
+  unknown id (with identity) → **404**; token auth is constant-time
+  (`timingSafeEqual`) with identity checked before the order lookup.
+- **Docs:** `task.md` **v1.14** closes T5.1–T5.6 (T8.3 migration range
+  extended to `0007`); `specs.md` v1.6 and `plan.md` v1.6 unchanged;
+  `AGENTS.md` status updated. E5 delivery remains blocked on T0.4 (T4.4).
+
 ## Other services
 
 | Task | Service | Status |
 |---|---|---|
 | T0.2 / T0.3 | Hostinger hosting (plan, DNS, Node.js app mapping, startup command, deployment directory) | Plan + DNS verified; Node.js app mapping + host settings verified on first deploy (T8.1) |
-| T8.3 | Supabase Cloud migrations + seed + RLS verification | **Partial 2026-12-17:** `0001`–`0006` applied via Management API, recorded in migration history, RLS suite **21/21** passed remotely (re-run after `0006`); admin promotion + MFA pending |
+| T8.3 | Supabase Cloud migrations + seed + RLS verification | **Partial 2026-12-19:** `0001`–`0007` applied via Management API, recorded in migration history, RLS suite **21/21** passed remotely (re-run after `0007`, run `mxtuv9re-9g54k0`); admin promotion + MFA pending |
 | T0.4 | Resend (domain `digiaura.digital`, SPF/DKIM/DMARC, API key, SMTP credentials) | **Partial 2026-12-17:** API key + SMTP credentials received and verified; custom-domain verification + DNS records still pending |
 | T0.5 | Cloudflare Turnstile (site key + secret) | **Done 2026-12-17:** production site key + secret in `.env.local`; secret accepted by `siteverify`, widget `api.js` loads with site key |
 | T0.8 | Resend test sender / dev-mode sending | **Done 2026-12-17:** `onboarding@resend.dev` API send → 200; SMTP login/send OK to `digiaura011@gmail.com` |
