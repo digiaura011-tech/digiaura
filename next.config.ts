@@ -20,6 +20,12 @@ const nextConfig: NextConfig = {
         source: "/api/download/:orderId",
         headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
       },
+      {
+        // FR-6.1: admin responses are never indexable — page-level noindex
+        // metadata plus this header for non-HTML responses.
+        source: "/admin/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      },
     ];
   },
   async redirects() {
