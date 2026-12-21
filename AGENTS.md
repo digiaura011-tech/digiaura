@@ -28,7 +28,7 @@ Rules:
 - **Do not implement anything that is not in `specs.md`/`plan.md`.** If a change is
   genuinely required, update the documents first, then the code.
 - **Documentation is versioned**: `specs.md` (currently **v1.6**), `plan.md` (**v1.6**)
-  and `task.md` (**v1.18**). Every edit gets a revision-history entry and the
+  and `task.md` (**v1.19**). Every edit gets a revision-history entry and the
   cross-references/versions are updated together.
 - Keep traceability consistent: AC-1…AC-21 in `specs.md` §12 map to plan phases
   (`plan.md` §5) and tasks (`task.md` traceability table).
@@ -37,7 +37,7 @@ Rules:
 
 ## Current status
 
-- `specs.md` v1.6, `plan.md` v1.6 and `task.md` v1.18 are aligned (five-page
+- `specs.md` v1.6, `plan.md` v1.6 and `task.md` v1.19 are aligned (five-page
   storefront, data-driven categories, checkout errata/migration `0006`,
   download errata/migration `0007`, AC-1…AC-21).
 - **M0 (accounts/infrastructure) is in progress** — T0.1 done (Supabase Free, keys
@@ -95,8 +95,8 @@ Rules:
   CI run **`50437373361`** on `dc88c1a` green (`checks` 106 unit tests +
   `next build`, `rls` 21/21, `smoke` checkout integration **19/19**,
   storefront **123/123**, states 18/18, checkout HTTP 40/40, Lighthouse ≥ 85);
-  remote RLS on Cloud **21/21** (`mxtuv9re-9g54k0`). Next: **M6 admin**
-  (T6.1–T6.10) — **T6.1–T6.8 done** (T6.1–T6.6 on 2026-12-19: commits
+  remote RLS on Cloud **21/21** (`mxtuv9re-9g54k0`). **M6 admin (T6.1–T6.10)
+  is complete and evidenced** — T6.1–T6.6 done 2026-12-19: commits
   `da11c7b`, `bbee5b3`, `fc0c615`, `7d926b5`, `7250e62`, `f6f2d1f`, CI
   `50456419129` green — `promote-admin` script with allowlist + service-role
   guard, `/admin/mfa` forced TOTP enrollment with proxy routing, guarded
@@ -115,9 +115,16 @@ Rules:
   archive-not-delete with orders, `?category=`/`?status=` list filters) and
   category management (roots read-only, subcategory CRUD mirroring DB unique
   constraints, delete blocked while referenced, deactivate confirmation with
-  published count, View products deep link).
-  Real admin promotion runs at T8.3 (cloud auth has no users yet). Next: T6.9
-  payment-methods CRUD.
+  published count, View products deep link). **T6.9 + T6.10 done 2026-12-21**
+  (commits `d8302bc`, `d8cd5a7`, CI `50748523699` green: `checks` **15 files /
+  181 unit tests** + `next build`, `rls` **26/26** — migrations `0001`–`0008`
+  plus 5 acceptance tests for AC-11/12/16/17f/17g, `smoke` storefront 127/127 +
+  checkout 19/19 + states 18/18 + HTTP 40/40 + Lighthouse 4/4 ≥ 85) —
+  payment-methods CRUD (`/admin/payment-methods`: name/instructions/logo/sort/
+  active, delete blocked while orders reference the method, sharp ≤400 px WebP
+  logos, **zero-active system banner** on every admin page) and the M6
+  acceptance tests. Real admin promotion runs at T8.3 (cloud auth has no users
+  yet). Next: **M7 hardening & tests** (T7.1–T7.x).
 
 ## Task discipline
 
