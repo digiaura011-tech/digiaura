@@ -28,7 +28,7 @@ Rules:
 - **Do not implement anything that is not in `specs.md`/`plan.md`.** If a change is
   genuinely required, update the documents first, then the code.
 - **Documentation is versioned**: `specs.md` (currently **v1.6**), `plan.md` (**v1.6**)
-  and `task.md` (**v1.17**). Every edit gets a revision-history entry and the
+  and `task.md` (**v1.18**). Every edit gets a revision-history entry and the
   cross-references/versions are updated together.
 - Keep traceability consistent: AC-1…AC-21 in `specs.md` §12 map to plan phases
   (`plan.md` §5) and tasks (`task.md` traceability table).
@@ -37,7 +37,7 @@ Rules:
 
 ## Current status
 
-- `specs.md` v1.6, `plan.md` v1.6 and `task.md` v1.17 are aligned (five-page
+- `specs.md` v1.6, `plan.md` v1.6 and `task.md` v1.18 are aligned (five-page
   storefront, data-driven categories, checkout errata/migration `0006`,
   download errata/migration `0007`, AC-1…AC-21).
 - **M0 (accounts/infrastructure) is in progress** — T0.1 done (Supabase Free, keys
@@ -96,18 +96,28 @@ Rules:
   `next build`, `rls` 21/21, `smoke` checkout integration **19/19**,
   storefront **123/123**, states 18/18, checkout HTTP 40/40, Lighthouse ≥ 85);
   remote RLS on Cloud **21/21** (`mxtuv9re-9g54k0`). Next: **M6 admin**
-  (T6.1–T6.10) — **T6.1–T6.6 done 2026-12-19** (commits `da11c7b`, `bbee5b3`,
-  `fc0c615`, `7d926b5`, `7250e62`, `f6f2d1f`, CI `50456419129` green:
-  `promote-admin` script with allowlist + service-role guard, `/admin/mfa`
-  forced TOTP enrollment with proxy routing, guarded `app/admin/layout.tsx`
-  (pending-count badge, `X-Robots-Tag` for `/admin/:path*`), review queue with
-  counters/status+root filters/>20h red highlight, order detail with full-size
-  proof screenshot (5-min signed URL) + duplicate-txn warning + admin notes,
-  race-safe approve/reject (conditional `pending → …` update, conflict ⇒ no
-  second email, E3/E4 post-commit, Resend delivery button); storefront smoke
-  127/127, **140 unit tests**).
-  Real admin promotion runs at T8.3 (cloud auth has no users yet). Next: T6.7
-  products CRUD.
+  (T6.1–T6.10) — **T6.1–T6.8 done** (T6.1–T6.6 on 2026-12-19: commits
+  `da11c7b`, `bbee5b3`, `fc0c615`, `7d926b5`, `7250e62`, `f6f2d1f`, CI
+  `50456419129` green — `promote-admin` script with allowlist + service-role
+  guard, `/admin/mfa` forced TOTP enrollment with proxy routing, guarded
+  `app/admin/layout.tsx` (pending-count badge, `X-Robots-Tag` for
+  `/admin/:path*`), review queue with counters/status+root filters/>20h red
+  highlight, order detail with full-size proof screenshot (5-min signed URL) +
+  duplicate-txn warning + admin notes, race-safe approve/reject (conditional
+  `pending → …` update, conflict ⇒ no second email, E3/E4 post-commit, Resend
+  delivery button). **T6.7 + T6.8 done 2026-12-21** (commits `f046d11`,
+  `0475269`, CI `50738197941` green: `checks` **165 unit tests** + `next build`,
+  `rls` 21/21 with migration **`0008_admin_save_product`** (atomic featured-offer
+  swap RPC) applied by `supabase db reset`, `smoke` storefront 127/127 +
+  checkout 19/19 + states 18/18 + HTTP 40/40 + Lighthouse ≥ 85) — products CRUD
+  (ten-field form, direct-to-storage staging → sharp ≤1200 px WebP / file move to
+  fresh `<productId>/` paths, slug collision suffix, publish-requires-file,
+  archive-not-delete with orders, `?category=`/`?status=` list filters) and
+  category management (roots read-only, subcategory CRUD mirroring DB unique
+  constraints, delete blocked while referenced, deactivate confirmation with
+  published count, View products deep link).
+  Real admin promotion runs at T8.3 (cloud auth has no users yet). Next: T6.9
+  payment-methods CRUD.
 
 ## Task discipline
 
