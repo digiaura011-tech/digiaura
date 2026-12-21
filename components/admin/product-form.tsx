@@ -18,6 +18,7 @@ import {
 } from "@/components/auth/form-fields";
 import { createClient } from "@/lib/supabase/client";
 import { slugify } from "@/lib/validation/slug";
+import { subcategoriesForRoot } from "@/lib/validation/product";
 import { publicStorageUrl } from "@/lib/storage";
 
 /**
@@ -122,14 +123,9 @@ export function ProductForm({ categories, product }: ProductFormProps) {
 
   const previewUrlRef = useRef<string | null>(null);
 
-  const rootRow = roots.find((row) => row.slug === rootSlug) ?? null;
-  const subcategories = categories.filter(
-    (row) =>
-      row.parent_id !== null &&
-      rootRow !== null &&
-      row.parent_id === rootRow.id &&
-      (row.is_active || row.id === categoryId),
-  );
+  // AC-12: options change with the chosen root (active only; the current
+  // subcategory stays listed even if deactivated).
+  const subcategories = subcategoriesForRoot(categories, rootSlug, categoryId);
 
   const err = (key: string): ReactNode =>
     fieldErrors[key] ? <p className={errorClass}>{fieldErrors[key]}</p> : null;

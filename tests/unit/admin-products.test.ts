@@ -22,6 +22,7 @@ import {
   flattenProductErrors,
   parseProductFilters,
   productSchema,
+  subcategoriesForRoot,
 } from "@/lib/validation/product";
 import { nextFreeSlug, slugWithSuffix, slugify } from "@/lib/validation/slug";
 
@@ -119,6 +120,40 @@ describe("productSchema (FR-6.5 ten fields)", () => {
       expect(errors.priceUsd).toBeTruthy();
       expect(errors.title).toBeTruthy();
     }
+  });
+});
+
+describe("subcategoriesForRoot (AC-12 root → subcategory dependency)", () => {
+  const ROOT_A = "aaaaaaaa-1111-4111-8111-111111111111";
+  const ROOT_B = "bbbbbbbb-2222-4222-8222-222222222222";
+  const categories = [
+    { id: ROOT_A, slug: "digital-assets", parent_id: null, is_active: true },
+    { id: ROOT_B, slug: "ebooks", parent_id: null, is_active: true },
+    { id: "1", slug: "ai-workflows", parent_id: ROOT_A, is_active: true },
+    { id: "2", slug: "courses", parent_id: ROOT_A, is_active: false },
+    { id: "3", slug: "business", parent_id: ROOT_B, is_active: true },
+    { id: "4", slug: "marketing", parent_id: ROOT_B, is_active: false },
+  ];
+
+  it("returns only active subcategories of the chosen root", () => {
+    const options = subcategoriesForRoot(categories, "digital-assets", null);
+    expect(options.map((row) => row.id)).toEqual(["1"]);
+    expect(subcategoriesForRoot(categories, "ebooks", null).map((row) => row.id)).toEqual(["3"]);
+  });
+
+  it("keeps the current subcategory even when it was deactivated", () => {
+    const options = subcategoriesForRoot(categories, "digital-assets", "2");
+    expect(options.map((row) => row.id)).toEqual(["1", "2"]);
+    // …but only when it still belongs to the chosen root.
+    const crossRoot = subcategoriesForRoot(categories, "ebooks", "2");
+    expect(crossRoot.map((row) => row.id)).toEqual(["3"]);
+  });
+
+  it("clears on unknown roots and never leaks the other root's rows", () => {
+    expect(subcategoriesForRoot(categories, "courses", null)).toEqual([]);
+    expect(subcategoriesForRoot(categories, "", null)).toEqual([]);
+    const ids = subcategoriesForRoot(categories, "digital-assets", null).map((row) => row.id);
+    expect(ids).not.toContain("3");
   });
 });
 

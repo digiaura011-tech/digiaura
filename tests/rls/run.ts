@@ -16,9 +16,21 @@
  * Safety: refuses non-local URLs unless RLS_TEST_ALLOW_REMOTE=true. All test
  * rows are prefixed `rls-test-` and cleaned up in a finally block.
  */
+import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import {
+  createSubcategoryCore,
+  deleteSubcategoryCore,
+  toggleSubcategoryActiveCore,
+  updateSubcategoryCore,
+} from "@/lib/admin/categories";
+import { saveProductCore } from "@/lib/admin/products";
+import { approveOrderCore, rejectOrderCore } from "@/lib/admin/review";
+import type { EmailPayload, EmailSender } from "@/lib/email/hooks";
+import { CATEGORY_MESSAGES } from "@/lib/validation/category";
+import { PRODUCT_MESSAGES } from "@/lib/validation/product";
 
 function loadDotEnvLocal(): void {
   const file = path.join(process.cwd(), ".env.local");
@@ -1446,6 +1458,453 @@ async function main(): Promise<void> {
       service.storage.from("payment-proofs").upload(exactPath, Buffer.alloc(5 * 1024 * 1024, 1), {
         contentType: "image/png",
       }),
+    );
+  });
+
+  // ── M6 acceptance (T6.10): AC-11/12/13/16/17f/17g ─────────────────────────
+
+  /** Field errors of a failed core result ({} when the core rejected nothing). */
+  const fieldsOf = (
+    result: { ok: boolean; fieldErrors?: Record<string, string> },
+  ): Record<string, string> => (result.ok ? {} : (result.fieldErrors ?? {}));
+
+  /** Fresh pending order with its own transaction id (tracked for cleanup). */
+  const insertPendingOrder = async (txn: string, user: TestUser): Promise<string> => {
+    const row = await ok(
+      "service insert pending order",
+      service
+        .from("orders")
+        .insert({
+          user_id: user.id,
+          product_id: activePublished.id,
+          product_title: activePublished.title,
+          payment_method_id: activePm.id,
+          payment_method_name: activePm.name,
+          amount_usd: 10,
+          full_name: "RLS Test",
+          email: user.email,
+          phone: "+10000000000",
+          transaction_id: txn,
+          status: "pending",
+        })
+        .select("id")
+        .single(),
+    );
+    created.orderIds.add(row.id as string);
+    return row.id as string;
+  };
+
+  await test("AC-16 featured offer: admin_save_product swaps offers in one transaction", async () => {
+    const offers = await ok(
+      "select current published featured offer",
+      service
+        .from("products")
+        .select(
+          "id, title, slug, tagline, description, price_usd, compare_at_price_usd, category_id, status, cover_image_path, file_path, file_name, file_size_bytes, sort_order",
+        )
+        .eq("is_featured_offer", true)
+        .eq("status", "published"),
+    );
+    assertEqual(offers.length, 1, "exactly one published featured offer before the test");
+    const seedOffer = offers[0];
+
+    const rpcBase = {
+      p_category_id: activeCategory.id,
+      p_title: "RLS Test RPC Offer",
+      p_tagline: "RLS test tagline",
+      p_description: null,
+      p_price_usd: 25,
+      p_compare_at_price_usd: null,
+      p_is_featured_offer: true,
+      p_status: "published",
+      p_cover_image_path: null,
+      p_file_path: null,
+      p_file_name: null,
+      p_file_size_bytes: null,
+      p_sort_order: 0,
+    };
+    const loadFeatured = async () => {
+      const rows = await ok(
+        "published featured offers",
+        service.from("products").select("id, status").eq("is_featured_offer", true),
+      );
+      return (rows as Array<{ id: string; status: string }>).filter((row) => row.status === "published");
+    };
+
+    // Promote A: the previous offer is demoted in the same transaction.
+    const idA = randomUUID();
+    await ok(
+      "rpc promote offer A",
+      service.rpc("admin_save_product", {
+        ...rpcBase,
+        p_id: idA,
+        p_slug: `${PREFIX}prod-rpc-a-${suffix}`,
+      }),
+    );
+    created.productIds.add(idA);
+
+    const afterA = await loadFeatured();
+    assertEqual(afterA.length, 1, "one published featured offer after promoting A");
+    assertEqual(afterA[0].id, idA, "A is the single published featured offer");
+    const seedAfterA = await ok(
+      "seed offer demoted by A",
+      service.from("products").select("is_featured_offer").eq("id", seedOffer.id).single(),
+    );
+    assertEqual(seedAfterA.is_featured_offer, false, "previous offer demoted with A's promotion");
+
+    // Promote B: the partial index allows exactly one — B replaces A.
+    const idB = randomUUID();
+    await ok(
+      "rpc promote offer B",
+      service.rpc("admin_save_product", {
+        ...rpcBase,
+        p_id: idB,
+        p_slug: `${PREFIX}prod-rpc-b-${suffix}`,
+      }),
+    );
+    created.productIds.add(idB);
+
+    const afterB = await loadFeatured();
+    assertEqual(afterB.length, 1, "one published featured offer after promoting B");
+    assertEqual(afterB[0].id, idB, "B replaced A as the single published offer");
+    const aRow = await ok(
+      "A demoted by B",
+      service.from("products").select("is_featured_offer").eq("id", idA).single(),
+    );
+    assertEqual(aRow.is_featured_offer, false, "A demoted when B was promoted");
+
+    // Root categories are rejected inside the function (trigger, FR-6.8).
+    const rootError = await expectError(
+      "rpc with a root category",
+      service.rpc("admin_save_product", {
+        ...rpcBase,
+        p_id: randomUUID(),
+        p_slug: `${PREFIX}prod-rpc-root-${suffix}`,
+        p_category_id: digitalRootId,
+      }),
+    );
+    assert(
+      /subcategory, not a root category/i.test(rootError.message),
+      `expected the root-category guard, got: ${rootError.message}`,
+    );
+
+    // 0008 revokes execute from anon/authenticated — service role only.
+    await expectError(
+      "anon rpc",
+      anon.rpc("admin_save_product", {
+        ...rpcBase,
+        p_id: randomUUID(),
+        p_slug: `${PREFIX}prod-rpc-anon-${suffix}`,
+      }),
+    );
+    await expectError(
+      "customer rpc",
+      userA.client.rpc("admin_save_product", {
+        ...rpcBase,
+        p_id: randomUUID(),
+        p_slug: `${PREFIX}prod-rpc-cust-${suffix}`,
+      }),
+    );
+
+    // Restore the captured offer so the store keeps exactly its seed state.
+    await ok(
+      "rpc restore the original featured offer",
+      service.rpc("admin_save_product", {
+        p_id: seedOffer.id,
+        p_category_id: seedOffer.category_id,
+        p_title: seedOffer.title,
+        p_slug: seedOffer.slug,
+        p_tagline: seedOffer.tagline,
+        p_description: seedOffer.description,
+        p_price_usd: seedOffer.price_usd,
+        p_compare_at_price_usd: seedOffer.compare_at_price_usd,
+        p_is_featured_offer: true,
+        p_status: seedOffer.status,
+        p_cover_image_path: seedOffer.cover_image_path,
+        p_file_path: seedOffer.file_path,
+        p_file_name: seedOffer.file_name,
+        p_file_size_bytes: seedOffer.file_size_bytes,
+        p_sort_order: seedOffer.sort_order,
+      }),
+    );
+
+    const restored = await loadFeatured();
+    assertEqual(restored.length, 1, "one published featured offer after the restore");
+    assertEqual(restored[0].id, seedOffer.id, "original featured offer restored");
+    const bAfterRestore = await ok(
+      "B demoted by the restore",
+      service.from("products").select("is_featured_offer").eq("id", idB).single(),
+    );
+    assertEqual(bAfterRestore.is_featured_offer, false, "B demoted when the original was restored");
+  });
+
+  await test("AC-12 product save: root → subcategory dependency enforced server-side", async () => {
+    const base = {
+      title: "RLS Test AC12 Product",
+      tagline: "AC12 test tagline",
+      description: "",
+      priceUsd: "12",
+      // Subcategory of digital-assets paired with the ebooks root below.
+      categoryId: activeCategory.id,
+      status: "draft",
+      isFeaturedOffer: false,
+    };
+
+    const mismatch = await saveProductCore(service, {
+      ...base,
+      rootSlug: "ebooks",
+      slug: `${PREFIX}prod-ac12-mismatch-${suffix}`,
+    });
+    assertEqual(mismatch.ok, false, "digital-assets subcategory + ebooks root must be rejected");
+    assertEqual(
+      fieldsOf(mismatch).categoryId,
+      PRODUCT_MESSAGES.categoryMismatch,
+      "categoryId mismatch message",
+    );
+    assertEqual(
+      fieldsOf(mismatch).rootSlug,
+      PRODUCT_MESSAGES.categoryMismatch,
+      "rootSlug mismatch message",
+    );
+
+    const rootPick = await saveProductCore(service, {
+      ...base,
+      rootSlug: "digital-assets",
+      categoryId: digitalRootId,
+      slug: `${PREFIX}prod-ac12-root-${suffix}`,
+    });
+    assertEqual(rootPick.ok, false, "a root category can never be a product's category");
+    assertEqual(
+      fieldsOf(rootPick).categoryId,
+      PRODUCT_MESSAGES.notASubcategory,
+      "root-category rejection message",
+    );
+
+    const slugBase = `${PREFIX}prod-ac12-${suffix}`;
+    const first = await saveProductCore(service, { ...base, rootSlug: "digital-assets", slug: slugBase });
+    if (!first.ok) throw new Error(`valid save must succeed: ${first.message}`);
+    created.productIds.add(first.productId);
+
+    const second = await saveProductCore(service, {
+      ...base,
+      rootSlug: "digital-assets",
+      title: "RLS Test AC12 Product Two",
+      slug: slugBase,
+    });
+    if (!second.ok) throw new Error(`slug-collision save must succeed: ${second.message}`);
+    created.productIds.add(second.productId);
+
+    const stored = await ok(
+      "second product slug",
+      service.from("products").select("slug").eq("id", second.productId).single(),
+    );
+    assertEqual(stored.slug, `${slugBase}-2`, "duplicate slug gets the -2 suffix");
+  });
+
+  await test("AC-11 subcategory CRUD: create/update/toggle/delete honour product guards", async () => {
+    const name = `RLS Test AC11 ${suffix}`;
+    const slug = `${PREFIX}cat-ac11-${suffix}`;
+    const createdResult = await createSubcategoryCore(service, {
+      parentId: digitalRootId,
+      name,
+      slug,
+      description: "",
+      sortOrder: 950,
+      isActive: true,
+    });
+    if (!createdResult.ok) throw new Error(`subcategory create failed: ${createdResult.message}`);
+
+    const row = await ok(
+      "load new subcategory",
+      service.from("categories").select("id, name, slug, is_active").eq("slug", slug).single(),
+    );
+    created.categoryIds.add(row.id as string);
+
+    const duplicate = await createSubcategoryCore(service, {
+      parentId: digitalRootId,
+      name,
+      slug: `${slug}-dup`,
+      description: "",
+      sortOrder: 951,
+      isActive: true,
+    });
+    assertEqual(duplicate.ok, false, "duplicate name under the same root must be rejected");
+    assertEqual(fieldsOf(duplicate).name, CATEGORY_MESSAGES.nameTaken, "nameTaken field error");
+
+    const renamed = `RLS Test AC11 Renamed ${suffix}`;
+    const updated = await updateSubcategoryCore(service, row.id, {
+      parentId: digitalRootId,
+      name: renamed,
+      slug,
+      description: "",
+      sortOrder: 950,
+      isActive: true,
+    });
+    if (!updated.ok) throw new Error(`rename failed: ${updated.message}`);
+    const publicRow = await ok(
+      "anon sees the rename",
+      anon.from("categories").select("name").eq("id", row.id).single(),
+    );
+    assertEqual(publicRow.name, renamed, "rename is publicly visible");
+
+    const product = await createProduct({
+      ...productBase,
+      category_id: row.id,
+      title: "RLS Test AC11 Product",
+      slug: `${PREFIX}prod-ac11-${suffix}`,
+    });
+
+    const off = await toggleSubcategoryActiveCore(service, row.id);
+    if (!off.ok) throw new Error(`deactivate failed: ${off.message}`);
+    assert(
+      /1 published product now hidden from the storefront/.test(off.message),
+      `deactivate message should count the hidden product, got: ${off.message}`,
+    );
+    const hidden = await ok(
+      "anon products_public while inactive",
+      anon.from("products_public").select("id").eq("id", product.id),
+    );
+    assertEqual(hidden.length, 0, "product hidden from the storefront while its subcategory is off");
+
+    const blocked = await deleteSubcategoryCore(service, row.id);
+    assertEqual(blocked.ok, false, "delete blocked while products reference the subcategory");
+    assert(
+      /still use/.test(blocked.message) && /delete is blocked/i.test(blocked.message),
+      `delete guard message, got: ${blocked.message}`,
+    );
+
+    const on = await toggleSubcategoryActiveCore(service, row.id);
+    if (!on.ok) throw new Error(`reactivate failed: ${on.message}`);
+    const restored = await ok(
+      "anon products_public after reactivate",
+      anon.from("products_public").select("id").eq("id", product.id),
+    );
+    assertEqual(restored.length, 1, "product visible again after reactivation");
+
+    await ok(
+      "delete the product first",
+      service.from("products").delete().eq("id", product.id).select("id").single(),
+    );
+    const deleted = await deleteSubcategoryCore(service, row.id);
+    if (!deleted.ok) throw new Error(`delete after reassign must succeed: ${deleted.message}`);
+  });
+
+  await test("AC-17f simultaneous review decisions: exactly one outcome and one email", async () => {
+    const sent: EmailPayload[] = [];
+    const send: EmailSender = async (payload) => {
+      sent.push(payload);
+      return { ok: true };
+    };
+
+    // Two concurrent approvals of the same order (FR-6.4 / S5).
+    const orderX = await insertPendingOrder(`${PREFIX}txn-race-x-${suffix}`, userA);
+    const xOutcomes = await Promise.all([
+      approveOrderCore({ admin: service, orderId: orderX, reviewedBy: "rls-test", sendEmail: send }),
+      approveOrderCore({ admin: service, orderId: orderX, reviewedBy: "rls-test", sendEmail: send }),
+    ]);
+    assertEqual(xOutcomes.filter((o) => o.ok).length, 1, "exactly one approval wins the race");
+    assertEqual(
+      xOutcomes.filter((o) => !o.ok && o.code === "conflict").length,
+      1,
+      "the losing approval reports a conflict",
+    );
+    assertEqual(sent.length, 1, "the losing approval sends no email");
+    assertEqual(sent[0]?.kind, "E3", "the winner sends the E3 delivery email");
+    const xRow = await ok(
+      "order X after the race",
+      service.from("orders").select("status, reviewed_by").eq("id", orderX).single(),
+    );
+    assertEqual(xRow.status, "approved", "order X ends approved");
+    assertEqual(xRow.reviewed_by, "rls-test", "the winner is recorded as reviewer");
+
+    // Approve vs reject racing on a second order — same guarantee.
+    const orderY = await insertPendingOrder(`${PREFIX}txn-race-y-${suffix}`, userB);
+    const yOutcomes = await Promise.all([
+      approveOrderCore({ admin: service, orderId: orderY, reviewedBy: "rls-test", sendEmail: send }),
+      rejectOrderCore({
+        admin: service,
+        orderId: orderY,
+        reviewedBy: "rls-test",
+        reason: "Duplicate transaction ID",
+        sendEmail: send,
+      }),
+    ]);
+    assertEqual(yOutcomes.filter((o) => o.ok).length, 1, "exactly one decision wins");
+    assertEqual(
+      yOutcomes.filter((o) => !o.ok && o.code === "conflict").length,
+      1,
+      "the losing decision reports a conflict",
+    );
+    assertEqual(sent.length, 2, "the losing decision sends no second email");
+
+    const approved = yOutcomes.some((o) => o.ok && o.status === "approved");
+    const yRow = await ok(
+      "order Y after the race",
+      service.from("orders").select("status, rejection_reason").eq("id", orderY).single(),
+    );
+    assertEqual(yRow.status, approved ? "approved" : "rejected", "final status matches the winner");
+    if (!approved) {
+      assertEqual(yRow.rejection_reason, "Duplicate transaction ID", "rejection reason stored");
+    }
+
+    const lastEmail = sent[1];
+    const delivery =
+      lastEmail && (lastEmail.kind === "E3" || lastEmail.kind === "E4") ? lastEmail : null;
+    assert(delivery, "the second email must be a delivery email");
+    assertEqual(delivery.kind, approved ? "E3" : "E4", "email kind matches the winning decision");
+    assertEqual(delivery.orderId, orderY, "the email targets the raced order");
+  });
+
+  await test("AC-17g duplicate transaction IDs: blocked while pending/approved, allowed once rejected", async () => {
+    const txn = `${PREFIX}txn-dup-${suffix}`;
+    const insertOrder = (user: TestUser, status: string, extra: Record<string, unknown> = {}) =>
+      service
+        .from("orders")
+        .insert({
+          user_id: user.id,
+          product_id: activePublished.id,
+          product_title: activePublished.title,
+          payment_method_id: activePm.id,
+          payment_method_name: activePm.name,
+          amount_usd: 10,
+          full_name: "RLS Test",
+          email: user.email,
+          phone: "+10000000000",
+          transaction_id: txn,
+          status,
+          ...extra,
+        })
+        .select("id, status")
+        .single();
+
+    const pending = await ok("first pending order with the txn", insertOrder(userA, "pending"));
+    created.orderIds.add(pending.id as string);
+
+    // The partial index only covers pending/approved — a rejected twin is
+    // legitimate history and the admin warning must still see both rows.
+    const rejected = await ok(
+      "rejected order with the same txn",
+      insertOrder(userB, "rejected", {
+        rejection_reason: "Duplicate transaction ID",
+        reviewed_by: "rls-test",
+        reviewed_at: new Date().toISOString(),
+      }),
+    );
+    created.orderIds.add(rejected.id as string);
+
+    const dupError = await expectError(
+      "second pending order with the same txn",
+      insertOrder(userA, "pending"),
+    );
+    assertEqual(dupError.code, "23505", "duplicate txn error code");
+
+    const matches = await ok(
+      "admin duplicate-txn query",
+      service.from("orders").select("id, status").eq("transaction_id", txn),
+    );
+    assert(
+      (matches as unknown[]).length >= 2,
+      `duplicate warning should surface both orders, got ${String((matches as unknown[]).length)}`,
     );
   });
 

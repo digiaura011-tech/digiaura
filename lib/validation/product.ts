@@ -111,6 +111,34 @@ export type ProductFilters = {
   status: ProductListStatus | "all";
 };
 
+// ── Root → subcategory dependency (AC-12) ────────────────────────────────────
+
+export type SubcategoryOption = {
+  id: string;
+  slug: string;
+  parent_id: string | null;
+  is_active: boolean;
+};
+
+/**
+ * Subcategory options for the chosen root (FR-6.5 field 8 / AC-12): active
+ * subcategories of that root only, plus the product's current subcategory
+ * even if it was deactivated (so an edit never silently loses its row).
+ * The server independently rejects a mismatched pair.
+ */
+export function subcategoriesForRoot<T extends SubcategoryOption>(
+  categories: T[],
+  rootSlug: string,
+  currentId: string | null | undefined,
+): T[] {
+  const root = categories.find((row) => row.parent_id === null && row.slug === rootSlug);
+  if (!root) return [];
+  return categories.filter(
+    (row) =>
+      row.parent_id === root.id && (row.is_active || row.id === currentId),
+  );
+}
+
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
