@@ -47,6 +47,28 @@ async function loadPendingCount(): Promise<number | null> {
   }
 }
 
+/**
+ * FR-6.7 zero-active banner: with no active payment method checkout cannot
+ * take orders, so every admin page carries the warning until one is active.
+ * A failed count just hides the banner.
+ */
+async function loadActiveMethodCount(): Promise<number | null> {
+  try {
+    const admin = createAdminClient();
+    const { count, error } = await admin
+      .from("payment_methods")
+      .select("id", { count: "exact", head: true })
+      .eq("active", true);
+    if (error) throw error;
+    return count ?? 0;
+  } catch (error) {
+    console.error(
+      `[admin] active method count failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return null;
+  }
+}
+
 export default async function AdminLayout({
   children,
 }: {
@@ -61,6 +83,7 @@ export default async function AdminLayout({
   }
 
   const pending = await loadPendingCount();
+  const activeMethods = await loadActiveMethodCount();
 
   return (
     <div className="min-h-screen bg-stone-100">
@@ -101,6 +124,20 @@ export default async function AdminLayout({
           </div>
         </div>
       </header>
+
+      {activeMethods === 0 ? (
+        <div role="alert" className="border-b border-red-200 bg-red-50">
+          <div className="mx-auto max-w-6xl px-4 py-2.5 text-sm font-medium text-red-800 sm:px-6">
+            No active payment methods — checkout is unusable.{" "}
+            <Link
+              href="/admin/payment-methods"
+              className="font-semibold underline decoration-red-600 decoration-2 underline-offset-2 hover:text-red-900"
+            >
+              Manage payment methods
+            </Link>
+          </div>
+        </div>
+      ) : null}
 
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">{children}</main>
     </div>
