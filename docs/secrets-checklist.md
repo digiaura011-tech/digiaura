@@ -81,6 +81,17 @@ TOTP code verified the factor). CI run **`52096717456`** on `db1d7df` green
 (3/3: `checks` 15 files / 181 unit tests + `next build`, `rls` 26/26, `smoke`
 19/19 + 127/127 + 18/18 + 40/40 + Lighthouse 4/4 ≥ 85).
 
+**MFA verify-mode button fix (2026-12-27, commit `38e173a`):** a returning aal1
+admin with an already-verified factor landed on `/admin/mfa` in verify mode and
+the **Verify** button stayed disabled because the widget never looked up a
+`factorId` (the effect only ran for enroll mode). The widget now lists factors in
+verify mode and resolves the verified TOTP factor id through the new pure helper
+`findVerifiedTotpFactorId` in `lib/auth/mfa.ts` (+3 unit tests → 184 total), and
+the setup promise is shared across StrictMode effect runs for both modes. CI run
+**`52099109663`** on `38e173a` green (3/3: `checks` 15 files / 184 unit tests +
+`next build`, `rls` 26/26, `smoke` 19/19 + 127/127 + 18/18 + 40/40 + Lighthouse
+4/4 ≥ 85).
+
 **Turnstile localhost hostname (2026-12-22):** the original Turnstile widget
 `0x4AAAAAAGzYkng3WRynnx-z` only allowed `digiaura.digital`, so local `/login`
 failed with error `110200` (domain not authorized). `localhost` was added in the
