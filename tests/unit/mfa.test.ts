@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideMfaEnrollment } from "@/lib/auth/mfa";
+import { decideMfaEnrollment, findVerifiedTotpFactorId } from "@/lib/auth/mfa";
 
 describe("decideMfaEnrollment (T6.2)", () => {
   it("forbids non-admins regardless of session level", () => {
@@ -38,5 +38,36 @@ describe("decideMfaEnrollment (T6.2)", () => {
     expect(
       decideMfaEnrollment({ hasAdminRole: true, currentLevel: null, hasVerifiedFactor: false }),
     ).toBe("enroll");
+  });
+});
+
+describe("findVerifiedTotpFactorId (T6.2 verify mode)", () => {
+  it("returns the id of the verified TOTP factor", () => {
+    expect(
+      findVerifiedTotpFactorId([
+        { id: "f-verified", factor_type: "totp", status: "verified" },
+      ]),
+    ).toBe("f-verified");
+  });
+
+  it("ignores unverified TOTP factors and non-TOTP factors", () => {
+    expect(
+      findVerifiedTotpFactorId([
+        { id: "f-unverified", factor_type: "totp", status: "unverified" },
+        { id: "f-phone", factor_type: "phone", status: "verified" },
+      ]),
+    ).toBeNull();
+    expect(
+      findVerifiedTotpFactorId([
+        { id: "f-unverified", factor_type: "totp", status: "unverified" },
+        { id: "f-verified", factor_type: "totp", status: "verified" },
+      ]),
+    ).toBe("f-verified");
+  });
+
+  it("returns null when there are no factors", () => {
+    expect(findVerifiedTotpFactorId([])).toBeNull();
+    expect(findVerifiedTotpFactorId(null)).toBeNull();
+    expect(findVerifiedTotpFactorId(undefined)).toBeNull();
   });
 });

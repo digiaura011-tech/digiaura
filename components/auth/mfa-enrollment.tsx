@@ -13,6 +13,7 @@ import {
   labelClass,
   primaryButtonClass,
 } from "@/components/auth/form-fields";
+import { findVerifiedTotpFactorId } from "@/lib/auth/mfa";
 import { createClient } from "@/lib/supabase/client";
 
 /**
@@ -30,11 +31,11 @@ type MfaEnrollmentProps = {
   mode: "enroll" | "verify";
 };
 
-/** Result of one Supabase TOTP enrollment, shared across effect runs. */
-type Enrollment = {
+/** Result of one Supabase TOTP setup, shared across effect runs. */
+type MfaSetup = {
   factorId: string;
-  qrCode: string;
-  secret: string;
+  qrCode: string | null;
+  secret: string | null;
 };
 
 const CODE_PATTERN = /^\d{6}$/;
@@ -46,25 +47,42 @@ export function MfaEnrollment({ mode }: MfaEnrollmentProps) {
   const [secret, setSecret] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
-  const [preparing, setPreparing] = useState(mode === "enroll");
+  // Both modes resolve a factorId before the form can be submitted: "enroll"
+  // creates a fresh factor, "verify" looks up the existing verified one.
+  const [preparing, setPreparing] = useState(true);
   const [pending, setPending] = useState(false);
-  // StrictMode (dev) runs this effect twice: run #1 starts the enrollment and
-  // its cleanup flips `cancelled`; run #2 would hit a "started" guard and do
+  // StrictMode (dev) runs this effect twice: run #1 starts the setup and its
+  // cleanup flips `cancelled`; run #2 would hit a "started" guard and do
   // nothing — so the response arrives with every run cancelled and the QR
-  // never renders (stuck on "Preparing…"). Share one enrollment promise
-  // across runs instead: exactly one enroll() request, and whichever run is
-  // still live applies the result.
-  const enrollPromiseRef = useRef<Promise<Enrollment> | null>(null);
+  // never renders (stuck on "Preparing…") or `factorId` is never set.
+  // Share one setup promise across runs instead: exactly one request, and
+  // whichever run is still live applies the result.
+  const setupPromiseRef = useRef<Promise<MfaSetup> | null>(null);
 
   useEffect(() => {
-    if (mode !== "enroll") return;
-
     let cancelled = false;
     (async () => {
       try {
-        if (!enrollPromiseRef.current) {
-          enrollPromiseRef.current = (async (): Promise<Enrollment> => {
+        if (!setupPromiseRef.current) {
+          setupPromiseRef.current = (async (): Promise<MfaSetup> => {
             const supabase = createClient();
+            if (mode === "verify") {
+              // A verified factor already exists; this aal1 session only needs
+              // its factorId to challenge + verify a fresh code. Without this
+              // lookup `factorId` stayed null and the Verify button was
+              // permanently disabled.
+              const { data, error } = await supabase.auth.mfa.listFactors();
+              if (error) throw error;
+              const verifiedFactorId = findVerifiedTotpFactorId(data?.all);
+              if (!verifiedFactorId) {
+                throw new Error("No verified TOTP factor found");
+              }
+              return {
+                factorId: verifiedFactorId,
+                qrCode: null,
+                secret: null,
+              };
+            }
             // Remove any half-finished enrollment from a previous visit so the
             // user always scans exactly one fresh QR code.
             const { data: listed } = await supabase.auth.mfa.listFactors();
@@ -89,17 +107,21 @@ export function MfaEnrollment({ mode }: MfaEnrollmentProps) {
             };
           })();
         }
-        const enrollment = await enrollPromiseRef.current;
+        const setup = await setupPromiseRef.current;
         if (cancelled) return;
-        setFactorId(enrollment.factorId);
+        setFactorId(setup.factorId);
         // supabase-js already returns `totp.qr_code` as a complete data URL
         // (`data:image/svg+xml;utf-8,<svg…>`). Prepending the prefix again
         // produced a double-wrapped URL and a broken image in the browser.
-        setQrDataUrl(enrollment.qrCode);
-        setSecret(enrollment.secret);
+        setQrDataUrl(setup.qrCode);
+        setSecret(setup.secret);
       } catch {
         if (!cancelled) {
-          setFormError("Could not start enrollment. Please try again.");
+          setFormError(
+            mode === "enroll"
+              ? "Could not start enrollment. Please try again."
+              : "Could not load your authenticator setup. Reload the page to try again.",
+          );
         }
       } finally {
         if (!cancelled) setPreparing(false);
@@ -122,7 +144,7 @@ export function MfaEnrollment({ mode }: MfaEnrollmentProps) {
       return;
     }
     if (!factorId) {
-      setFormError(preparing ? "One moment…" : "Enrollment could not start — reload the page.");
+      setFormError(preparing ? "One moment…" : "Security check could not start — reload the page.");
       return;
     }
 
@@ -151,6 +173,12 @@ export function MfaEnrollment({ mode }: MfaEnrollmentProps) {
       {formError ? (
         <p className={formErrorClass} role="alert">
           {formError}
+        </p>
+      ) : null}
+
+      {mode === "verify" && preparing ? (
+        <p className="text-sm text-stone-600" role="status">
+          Checking your authenticator setup…
         </p>
       ) : null}
 

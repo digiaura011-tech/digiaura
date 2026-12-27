@@ -28,3 +28,23 @@ export function decideMfaEnrollment(input: {
   if (isAal2(input.currentLevel)) return "already_verified";
   return input.hasVerifiedFactor ? "verify" : "enroll";
 }
+
+export type TotpFactorLike = {
+  id: string;
+  factor_type: string;
+  status: string;
+};
+
+/**
+ * Pick the factor id used for the aal1 → aal2 challenge. `verify` mode needs
+ * this id before `challengeAndVerify()` can run — without it the Verify button
+ * has nothing to submit and stays disabled.
+ */
+export function findVerifiedTotpFactorId(
+  factors: readonly TotpFactorLike[] | null | undefined,
+): string | null {
+  const factor = (factors ?? []).find(
+    (item) => item.factor_type === "totp" && item.status === "verified",
+  );
+  return factor?.id ?? null;
+}
