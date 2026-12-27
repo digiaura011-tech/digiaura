@@ -30,6 +30,13 @@ type MfaEnrollmentProps = {
   mode: "enroll" | "verify";
 };
 
+/** Result of one Supabase TOTP enrollment, shared across effect runs. */
+type Enrollment = {
+  factorId: string;
+  qrCode: string;
+  secret: string;
+};
+
 const CODE_PATTERN = /^\d{6}$/;
 
 export function MfaEnrollment({ mode }: MfaEnrollmentProps) {
@@ -41,35 +48,55 @@ export function MfaEnrollment({ mode }: MfaEnrollmentProps) {
   const [formError, setFormError] = useState<string | null>(null);
   const [preparing, setPreparing] = useState(mode === "enroll");
   const [pending, setPending] = useState(false);
-  const startedRef = useRef(false);
+  // StrictMode (dev) runs this effect twice: run #1 starts the enrollment and
+  // its cleanup flips `cancelled`; run #2 would hit a "started" guard and do
+  // nothing — so the response arrives with every run cancelled and the QR
+  // never renders (stuck on "Preparing…"). Share one enrollment promise
+  // across runs instead: exactly one enroll() request, and whichever run is
+  // still live applies the result.
+  const enrollPromiseRef = useRef<Promise<Enrollment> | null>(null);
 
   useEffect(() => {
-    if (startedRef.current) return;
-    startedRef.current = true;
     if (mode !== "enroll") return;
 
     let cancelled = false;
     (async () => {
-      const supabase = createClient();
       try {
-        // Remove any half-finished enrollment from a previous visit so the
-        // user always scans exactly one fresh QR code.
-        const { data: listed } = await supabase.auth.mfa.listFactors();
-        for (const factor of listed?.all ?? []) {
-          if (factor.factor_type === "totp" && factor.status === "unverified") {
-            await supabase.auth.mfa.unenroll({ factorId: factor.id });
-          }
+        if (!enrollPromiseRef.current) {
+          enrollPromiseRef.current = (async (): Promise<Enrollment> => {
+            const supabase = createClient();
+            // Remove any half-finished enrollment from a previous visit so the
+            // user always scans exactly one fresh QR code.
+            const { data: listed } = await supabase.auth.mfa.listFactors();
+            for (const factor of listed?.all ?? []) {
+              if (
+                factor.factor_type === "totp" &&
+                factor.status === "unverified"
+              ) {
+                await supabase.auth.mfa.unenroll({ factorId: factor.id });
+              }
+            }
+            const { data, error } = await supabase.auth.mfa.enroll({
+              factorType: "totp",
+              friendlyName: "Authenticator app",
+              issuer: "DG AURA",
+            });
+            if (error) throw error;
+            return {
+              factorId: data.id,
+              qrCode: data.totp.qr_code,
+              secret: data.totp.secret,
+            };
+          })();
         }
-        const { data, error } = await supabase.auth.mfa.enroll({
-          factorType: "totp",
-          friendlyName: "Authenticator app",
-          issuer: "DG AURA",
-        });
-        if (error) throw error;
+        const enrollment = await enrollPromiseRef.current;
         if (cancelled) return;
-        setFactorId(data.id);
-        setQrDataUrl(`data:image/svg+xml;utf-8,${data.totp.qr_code}`);
-        setSecret(data.totp.secret);
+        setFactorId(enrollment.factorId);
+        // supabase-js already returns `totp.qr_code` as a complete data URL
+        // (`data:image/svg+xml;utf-8,<svg…>`). Prepending the prefix again
+        // produced a double-wrapped URL and a broken image in the browser.
+        setQrDataUrl(enrollment.qrCode);
+        setSecret(enrollment.secret);
       } catch {
         if (!cancelled) {
           setFormError("Could not start enrollment. Please try again.");
