@@ -54,8 +54,40 @@ The RLS/guard suite was also run **against the Cloud project** earlier with
 **20/20 PASS, failed=0** (covers seed, `products_public` visibility, category/product
 guards, featured-offer index, orders/profiles RLS, OTP/rate-limit service-only access,
 storage bucket limits + private/public access). Test users/rows were cleaned up.
-Remaining for T8.3: promote the admin account (`app_metadata.role = 'admin'`) and
-enroll MFA before launch.
+**Admin account + MFA (2026-12-22, T8.3 partial):** Cloud auth had 0 users, so the
+admin auth user `507e2a3a-66d1-496a-9d7a-9a9d8b007014` (`digiaura011@gmail.com`,
+email confirmed) was created through the service-role Auth admin API
+(`POST /auth/v1/admin/users`; one-off script outside the repo, never committed),
+then `npm run promote-admin -- digiaura011@gmail.com` set
+`app_metadata.role = 'admin'`. TOTP factor
+`8d99b207-3f9f-4ec0-88de-d98ed5c81743` was enrolled + verified at `/admin/mfa`;
+the aal2 `/admin` page loaded and the first payment method (`Meezan Bank`,
+active, sort 100) was saved via `/admin/payment-methods` (zero-active banner
+cleared). The account password is not recorded here (owner password manager).
+**Remaining for T8.3:** apply migration `0008_admin_save_product` to Cloud and
+re-run the RLS suite remotely against `0001`–`0008` before launch.
+
+**MFA enrollment widget fix (2026-12-27, commit `db1d7df`):** the first real
+enrollment session exposed two browser-only defects that HTTP smoke checks cannot
+see: (1) under React StrictMode's dev double-effect, the `startedRef` guard plus
+per-run `cancelled` flag discarded the successful `enroll()` response (HTTP 200
+with a full QR SVG) and the page stayed on "Preparing…" forever — fixed by
+sharing one enrollment promise across effect runs (exactly one `enroll()`
+request; the live run applies the result); (2) `supabase-js` already returns
+`totp.qr_code` as a complete `data:image/svg+xml;utf-8,…` URL, so the extra
+prefix produced a double-wrapped broken image — `totp.qr_code` is now used
+as-is. Verified in the browser (QR renders 207×207, manual key shown, a real
+TOTP code verified the factor). CI run **`52096717456`** on `db1d7df` green
+(3/3: `checks` 15 files / 181 unit tests + `next build`, `rls` 26/26, `smoke`
+19/19 + 127/127 + 18/18 + 40/40 + Lighthouse 4/4 ≥ 85).
+
+**Turnstile localhost hostname (2026-12-22):** the original Turnstile widget
+`0x4AAAAAAGzYkng3WRynnx-z` only allowed `digiaura.digital`, so local `/login`
+failed with error `110200` (domain not authorized). `localhost` was added in the
+Cloudflare dashboard and a **new widget key pair** was issued — the active pair
+in `.env.local` is `NEXT_PUBLIC_TURNSTILE_SITE_KEY=0x4AAAAAAG73q2Kn1Jk3OMIJ`
+(secret in `.env.local` only). **Set this final pair in hPanel before the first
+Hostinger build (T8.1)** — `NEXT_PUBLIC_*` is inlined at build time.
 
 ## Hostinger hosting (T0.2 — verify only; already purchased)
 
@@ -287,9 +319,9 @@ Local-only values live in `.env.local` (gitignored, never committed):
 | Task | Service | Status |
 |---|---|---|
 | T0.2 / T0.3 | Hostinger hosting (plan, DNS, Node.js app mapping, startup command, deployment directory) | Plan + DNS verified; Node.js app mapping + host settings verified on first deploy (T8.1) |
-| T8.3 | Supabase Cloud migrations + seed + RLS verification | **Partial 2026-12-19:** `0001`–`0007` applied via Management API, recorded in migration history, RLS suite **21/21** passed remotely (re-run after `0007`, run `mxtuv9re-9g54k0`); admin promotion + MFA pending |
+| T8.3 | Supabase Cloud migrations + seed + RLS verification | **Partial 2026-12-27:** `0001`–`0007` applied via Management API, recorded in migration history; RLS suite **26/26** in CI against `0001`–`0008`, **21/21** remote against `0001`–`0007` (`mxtuv9re-9g54k0`); admin account promoted (`app_metadata.role = 'admin'`) + TOTP factor verified 2026-12-22, aal2 `/admin` reachable + payment method saved; **remaining:** apply `0008` to Cloud + re-run remote RLS against `0001`–`0008` |
 | T0.4 | Resend (domain `digiaura.digital`, SPF/DKIM/DMARC, API key, SMTP credentials) | **Partial 2026-12-17:** API key + SMTP credentials received and verified; custom-domain verification + DNS records still pending |
-| T0.5 | Cloudflare Turnstile (site key + secret) | **Done 2026-12-17:** production site key + secret in `.env.local`; secret accepted by `siteverify`, widget `api.js` loads with site key |
+| T0.5 | Cloudflare Turnstile (site key + secret) | **Done 2026-12-17 (keys replaced 2026-12-22):** production widget pair in `.env.local` (final pair: site key `0x4AAAAAAG73q2Kn1Jk3OMIJ`), `localhost` hostname added; secret accepted by `siteverify`, widget `api.js` loads with the site key; set final pair in hPanel at T8.1 |
 | T0.8 | Resend test sender / dev-mode sending | **Done 2026-12-17:** `onboarding@resend.dev` API send → 200; SMTP login/send OK to `digiaura011@gmail.com` |
 | T0.9 | Deployment spike on Hostinger | **WAIVED by owner 2026-12-17**; checks moved to T8.1 |
 | T4.4 | Supabase custom SMTP → Resend SMTP (E5 password reset) | **Open 2026-12-19:** client/templates ready and E0–E4 sending works; configuring Supabase Auth SMTP + a real E5 reset waits on **T0.4** (Resend domain verification + SPF/DKIM/DMARC for `digiaura.digital`); verified at T8.4 |

@@ -28,7 +28,7 @@ Rules:
 - **Do not implement anything that is not in `specs.md`/`plan.md`.** If a change is
   genuinely required, update the documents first, then the code.
 - **Documentation is versioned**: `specs.md` (currently **v1.6**), `plan.md` (**v1.6**)
-  and `task.md` (**v1.19**). Every edit gets a revision-history entry and the
+  and `task.md` (**v1.20**). Every edit gets a revision-history entry and the
   cross-references/versions are updated together.
 - Keep traceability consistent: AC-1…AC-21 in `specs.md` §12 map to plan phases
   (`plan.md` §5) and tasks (`task.md` traceability table).
@@ -37,7 +37,7 @@ Rules:
 
 ## Current status
 
-- `specs.md` v1.6, `plan.md` v1.6 and `task.md` v1.19 are aligned (five-page
+- `specs.md` v1.6, `plan.md` v1.6 and `task.md` v1.20 are aligned (five-page
   storefront, data-driven categories, checkout errata/migration `0006`,
   download errata/migration `0007`, AC-1…AC-21).
 - **M0 (accounts/infrastructure) is in progress** — T0.1 done (Supabase Free, keys
@@ -123,8 +123,19 @@ Rules:
   payment-methods CRUD (`/admin/payment-methods`: name/instructions/logo/sort/
   active, delete blocked while orders reference the method, sharp ≤400 px WebP
   logos, **zero-active system banner** on every admin page) and the M6
-  acceptance tests. Real admin promotion runs at T8.3 (cloud auth has no users
-  yet). Next: **M7 hardening & tests** (T7.1–T7.x).
+  acceptance tests.
+- **T8.3 partial (2026-12-22 / 2026-12-27)** — the Cloud admin account exists
+  (`507e2a3a-66d1-496a-9d7a-9a9d8b007014` / `digiaura011@gmail.com`, created via
+  the service-role Auth admin API, email confirmed), `promote-admin` set
+  `app_metadata.role = 'admin'`, TOTP factor verified at `/admin/mfa` (aal2
+  `/admin` loaded; payment method "Meezan Bank" saved). The first real enrollment
+  session exposed two browser-only widget defects, fixed in `db1d7df` (shared
+  enrollment promise across React StrictMode effect runs + `totp.qr_code` used
+  as the data URL supabase-js already returns), CI run `52096717456` green.
+  Cloudflare Turnstile widget now allows `localhost`; the replacement pair is in
+  `.env.local` only — set it in hPanel before the first build (T8.1). T8.3 stays
+  open for migration `0008` on Cloud + remote RLS `0001`–`0008` re-run. Next:
+  **M7 hardening & tests** (T7.1–T7.x).
 
 ## Task discipline
 
