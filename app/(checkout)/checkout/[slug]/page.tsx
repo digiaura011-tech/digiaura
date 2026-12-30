@@ -110,34 +110,34 @@ export default async function CheckoutPage({ params }: CheckoutPageProps) {
   const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-14">
-      <header className="mb-8 space-y-2">
-        <p className="text-xs font-semibold uppercase tracking-widest text-amber-700">
-          Secure checkout
-        </p>
-        <h1 className="text-3xl font-bold tracking-tight text-stone-900 sm:text-4xl">
-          Checkout
-        </h1>
-        <p className="text-sm leading-relaxed text-stone-600">
-          Pay by bank transfer and upload your payment proof. After we verify the transfer,
-          your download link is sent by email.
-        </p>
-      </header>
-
-      <CheckoutFlow
-        product={{
-          slug: product.slug,
-          title: product.title,
-          priceUsd: product.price_usd,
-          coverImagePath: product.cover_image_path,
-          subcategoryName: product.subcategory_name,
-          rootCategoryName: product.root_category_name,
-        }}
-        paymentMethods={paymentMethods}
-        customer={customer}
-        turnstileSiteKey={turnstileSiteKey}
-        supportEmail={SUPPORT_EMAIL}
+    <div className="relative isolate overflow-hidden pb-16">
+      <div
+        aria-hidden="true"
+        className="absolute inset-x-0 top-0 -z-10 h-[420px] bg-[linear-gradient(180deg,#DDF3EF_0%,rgb(221_243_239/0.5)_50%,transparent_100%)]"
       />
+      <div
+        aria-hidden="true"
+        className="absolute -top-32 right-[8%] -z-10 size-[420px] rounded-full bg-violet-glow/15 blur-[110px]"
+      />
+      <div className="container-page py-8 sm:py-12">
+        <CheckoutFlow
+          product={{
+            slug: product.slug,
+            title: product.title,
+            priceUsd: product.price_usd,
+            coverImagePath: product.cover_image_path,
+            subcategoryName: product.subcategory_name,
+            rootCategoryName: product.root_category_name,
+            subcategorySlug: product.subcategory_slug,
+            rootCategorySlug: product.root_category_slug,
+            compareAtPriceUsd: product.compare_at_price_usd,
+          }}
+          paymentMethods={paymentMethods}
+          customer={customer}
+          turnstileSiteKey={turnstileSiteKey}
+          supportEmail={SUPPORT_EMAIL}
+        />
+      </div>
     </div>
   );
 }

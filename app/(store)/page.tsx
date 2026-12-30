@@ -1,9 +1,24 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getFeaturedOffer, getNewestProducts } from "@/lib/catalog-data";
-import { SITE_NAME, SUPPORT_EMAIL } from "@/lib/site";
+import { getHomeCatalog } from "@/lib/home-data";
+import { SITE_NAME } from "@/lib/site";
 import { OfferSection } from "@/components/offer-section";
-import { ProductCard } from "@/components/product-card";
+import { HeroWall } from "@/components/home/hero-wall";
+import { kindOf } from "@/components/home/kind";
+import {
+  Categories,
+  DarkRow,
+  Faq,
+  HelpBand,
+  HowItWorks,
+  Newest,
+  Row,
+  SplitRow,
+  TrustStrip,
+  WhyUs,
+} from "@/components/home/home-sections";
+import { ArrowRightIcon, SearchIcon, SparklesIcon } from "@/components/ui/icons";
 
 export const dynamic = "force-dynamic";
 
@@ -14,93 +29,144 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
+const outlineButton =
+  "inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-white/25 px-5 text-[15px] font-semibold whitespace-nowrap text-white transition-[background-color,border-color,color,box-shadow,transform] duration-150 hover:border-white/50 hover:bg-white/5 active:translate-y-px";
+
+/** Home — a copy of the design template's Home, filled with published products only. */
 export default async function HomePage() {
-  const [offer, newest] = await Promise.all([getFeaturedOffer(), getNewestProducts(8)]);
+  const [offer, newest, catalog] = await Promise.all([getFeaturedOffer(), getNewestProducts(8), getHomeCatalog()]);
+  const { products, collections } = catalog;
+
+  // The featured Offer has its own band; keep it out of the category rows (FR-2.6).
+  const rowProducts = products.filter((p) => !p.is_featured_offer);
+  const workflows = rowProducts.filter((p) => kindOf(p) === "workflow");
+  const ebooks = rowProducts.filter((p) => kindOf(p) === "ebook");
+  const coursesTemplates = rowProducts.filter((p) => kindOf(p) === "course" || kindOf(p) === "template");
+  const designAssets = rowProducts.filter((p) => kindOf(p) === "asset");
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-14 px-4 py-10 sm:px-6 sm:py-14">
-      <section className="grid gap-6 rounded-3xl border border-stone-200 bg-white p-6 shadow-sm sm:p-10 lg:grid-cols-[1.3fr_1fr] lg:items-center">
-        <div className="space-y-4">
-          <p className="text-xs font-semibold uppercase tracking-widest text-amber-700">
-            Digital products, ready to download
-          </p>
-          <h1 className="text-3xl font-bold leading-tight tracking-tight text-stone-900 sm:text-5xl">
-            Practical digital assets and ebooks for creators and small teams.
-          </h1>
-          <p className="max-w-2xl text-base leading-relaxed text-stone-600">
-            {SITE_NAME} curates ready-to-use workflows, templates, courses and guides —
-            focused resources you can put to work the same day. Pay by bank transfer, and
-            we email your download link within 24 hours of order submission.
-          </p>
-          <div className="flex flex-wrap gap-3 pt-1">
-            <Link
-              href="/digital-assets"
-              className="rounded-lg bg-stone-900 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-stone-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900 focus-visible:ring-offset-2"
+    <>
+      <section
+        aria-labelledby="hero-title"
+        className="on-dark relative isolate -mt-16 overflow-hidden bg-ink-950 pt-16 text-white"
+      >
+        <div aria-hidden="true" className="absolute -top-40 -left-32 -z-10 size-[560px] rounded-full bg-aura-400/25 blur-[120px]" />
+        <div aria-hidden="true" className="absolute top-20 right-[-10%] -z-10 size-[520px] rounded-full bg-violet-glow/25 blur-[130px]" />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 -z-10 bg-[radial-gradient(rgb(255_255_255/0.06)_1px,transparent_1px)] [background-size:28px_28px] [mask-image:linear-gradient(to_bottom,black,transparent_85%)]"
+        />
+
+        <div className="container-page grid grid-cols-[minmax(0,1fr)] items-center gap-10 py-16 sm:py-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-14 lg:py-12">
+          <div>
+            <p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-sm text-white/80">
+              <SparklesIcon size={16} className="text-aura-400" />
+              Workflows · Ebooks · Courses · Templates
+            </p>
+            <h1
+              id="hero-title"
+              className="mt-6 font-display text-[40px] leading-[1.08] font-extrabold text-white sm:text-[56px]"
             >
-              Browse Digital Assets
-            </Link>
-            <Link
-              href="/ebooks"
-              className="rounded-lg border border-stone-300 bg-white px-5 py-2.5 text-sm font-semibold text-stone-900 transition-colors hover:bg-stone-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900 focus-visible:ring-offset-2"
+              Practical digital products,{" "}
+              <span className="bg-gradient-to-r from-aura-400 to-[#A99FF7] bg-clip-text text-transparent">
+                ready to download.
+              </span>
+            </h1>
+            <p className="mt-6 max-w-xl text-lg leading-relaxed text-white/70">
+              Tools and guides for small teams and solo founders — without the fluff. Pay by bank transfer and get your
+              personal download link by email within 24 hours.
+            </p>
+
+            <form
+              role="search"
+              action="/search"
+              method="get"
+              className="mt-9 flex max-w-xl gap-2 rounded-xl border border-white/15 bg-white/[0.06] p-1.5 backdrop-blur-sm focus-within:border-aura-400/60"
             >
-              Browse Ebooks
-            </Link>
+              <label htmlFor="hero-search" className="sr-only">
+                Search products
+              </label>
+              <div className="relative flex-1">
+                <SearchIcon
+                  size={20}
+                  className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-white/50"
+                />
+                <input
+                  id="hero-search"
+                  type="search"
+                  name="q"
+                  maxLength={100}
+                  placeholder="Search workflows, ebooks, templates…"
+                  className="h-12 w-full bg-transparent pr-3 pl-11 text-white placeholder:text-white/45 focus:outline-none focus-visible:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                className="h-12 rounded-lg bg-white px-5 font-semibold text-ink-950 transition-colors hover:bg-aura-50"
+              >
+                Search
+              </button>
+            </form>
+
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link href="/digital-assets" className={outlineButton}>
+                Browse Digital Assets <ArrowRightIcon size={16} />
+              </Link>
+              <Link href="/ebooks" className={outlineButton}>
+                Browse Ebooks <ArrowRightIcon size={16} />
+              </Link>
+            </div>
           </div>
+
+          <HeroWall products={products} />
         </div>
-        <dl className="grid gap-3 rounded-2xl bg-stone-50 p-5 text-sm sm:grid-cols-1">
-          <div>
-            <dt className="font-semibold text-stone-900">Simple manual payment</dt>
-            <dd className="text-stone-600">Bank transfer with an exact-USD notice and your order number as reference.</dd>
-          </div>
-          <div>
-            <dt className="font-semibold text-stone-900">Delivered by email</dt>
-            <dd className="text-stone-600">Your download link arrives after an admin verifies your payment proof.</dd>
-          </div>
-          <div>
-            <dt className="font-semibold text-stone-900">Human support</dt>
-            <dd className="text-stone-600">
-              <a href={`mailto:${SUPPORT_EMAIL}`} className="underline underline-offset-4">
-                {SUPPORT_EMAIL}
-              </a>
-            </dd>
-          </div>
-        </dl>
       </section>
 
+      <TrustStrip />
+
+      <Categories collections={collections} products={products} />
+      <Newest products={newest} />
+      <DarkRow
+        id="workflows-title"
+        eyebrow="Automate the busywork"
+        title="AI workflows"
+        intro="Ready-made workflows with setup notes — plug them into your day and save hours every week."
+        href="/digital-assets?subcategory=ai-workflows"
+        products={workflows}
+      />
+      <Row
+        id="ebooks-title"
+        eyebrow="Learn something useful"
+        title="Ebooks & guides"
+        intro="Focused, practical reads you can finish in an evening."
+        href="/ebooks"
+        products={ebooks}
+        cols={4}
+        className="bg-[linear-gradient(180deg,#F7F1E6,transparent)]"
+      />
+      <SplitRow
+        id="courses-title"
+        eyebrow="Go deeper"
+        title="Courses & templates"
+        intro="Structured courses and editable templates — one download, no platform to log into."
+        href="/digital-assets"
+        products={coursesTemplates}
+        className="border-y border-line bg-white"
+      />
+      <Row
+        id="design-title"
+        eyebrow="Make it look good"
+        title="Design assets"
+        intro="Mockups, icons, fonts and textures — ready to drop into your next project."
+        href="/digital-assets"
+        products={designAssets}
+      />
       <OfferSection offer={offer} />
 
-      <section aria-labelledby="newest-heading" className="space-y-5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="newest-heading" className="text-2xl font-bold tracking-tight text-stone-900">
-            Newest products
-          </h2>
-          {newest.length > 0 ? (
-            <p className="text-sm text-stone-500">Latest {newest.length} across both catalogs</p>
-          ) : null}
-        </div>
-
-        {newest.length > 0 ? (
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {newest.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-8 text-center">
-            <p className="text-base font-semibold text-stone-900">Products coming soon</p>
-            <p className="mt-1 text-sm text-stone-600">
-              New products are on the way — contact us at{" "}
-              <a
-                href={`mailto:${SUPPORT_EMAIL}`}
-                className="font-medium text-stone-900 underline underline-offset-4"
-              >
-                {SUPPORT_EMAIL}
-              </a>{" "}
-              if you are looking for something specific.
-            </p>
-          </div>
-        )}
-      </section>
-    </div>
+      <HowItWorks />
+      <WhyUs />
+      <Faq />
+      <HelpBand />
+    </>
   );
 }

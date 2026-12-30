@@ -5,32 +5,44 @@ import { usePathname } from "next/navigation";
 import { PRIMARY_NAV } from "@/lib/site";
 
 /**
- * Primary navigation — exactly five items in fixed order (specs.md §3, AC-1).
- * Labels come from PRIMARY_NAV, never from the database.
+ * Header section links (UI redesign): the four PRIMARY_NAV sections after
+ * Home — the logo is the Home link, as in the design template. Labels come
+ * from PRIMARY_NAV, never from the database. PRIMARY_NAV itself is unchanged
+ * (the sitemap still uses all five entries).
  */
-export function NavLinks() {
+export const HEADER_NAV = PRIMARY_NAV.filter((item) => item.href !== "/");
+
+/** Phone menu: Home, the four sections, then My account. */
+export const MOBILE_NAV = [...PRIMARY_NAV, { label: "My account", href: "/account" }] as const;
+
+export function NavLinks({ dark = true }: { dark?: boolean }) {
   const pathname = usePathname();
 
   return (
-    <nav aria-label="Primary" className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-      {PRIMARY_NAV.map((item) => {
-        const isActive =
-          item.href === "/" ? pathname === "/" : pathname === item.href;
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            aria-current={isActive ? "page" : undefined}
-            className={
-              isActive
-                ? "font-semibold text-stone-900 underline decoration-amber-600 decoration-2 underline-offset-4"
-                : "font-medium text-stone-600 transition-colors hover:text-stone-900"
-            }
-          >
-            {item.label}
-          </Link>
-        );
-      })}
+    <nav aria-label="Primary">
+      <ul className="flex items-center gap-1 whitespace-nowrap">
+        {HEADER_NAV.map((item) => {
+          const isActive = pathname === item.href;
+          const tone = dark
+            ? isActive
+              ? "text-white"
+              : "text-white/80 hover:text-white"
+            : isActive
+              ? "bg-ink-950/5 text-ink-950"
+              : "text-ink-700 hover:bg-ink-950/5 hover:text-ink-950";
+          return (
+            <li key={item.href}>
+              <Link
+                href={item.href}
+                aria-current={isActive ? "page" : undefined}
+                className={`rounded-lg px-3 py-2 text-[15px] font-medium transition-colors ${tone}`}
+              >
+                {item.label}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
     </nav>
   );
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AuthShell } from "@/components/auth/auth-shell";
 import { redirect } from "next/navigation";
 import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
 import { getSessionUser } from "@/lib/auth";
@@ -21,33 +22,18 @@ export default async function ForgotPasswordPage() {
   if (user) redirect("/account");
 
   return (
-    <div className="mx-auto max-w-md px-4 py-10 sm:px-6 sm:py-14">
-      <header className="mb-6 space-y-2">
-        <p className="text-xs font-semibold uppercase tracking-widest text-amber-700">
-          Your account
-        </p>
-        <h1 className="text-3xl font-bold tracking-tight text-stone-900">
-          Forgot your password?
-        </h1>
-        <p className="text-sm leading-relaxed text-stone-600">
-          Enter the email address you used at checkout and we will send you a link to
-          choose a new password.
-        </p>
-      </header>
-
-      <div className="rounded-3xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">
-        <ForgotPasswordForm />
-      </div>
-
-      <p className="mt-6 text-center text-sm text-stone-600">
-        Remembered it?{" "}
-        <Link
-          href="/login"
-          className="font-medium text-stone-900 underline decoration-amber-600 decoration-2 underline-offset-4"
-        >
-          Back to sign in
+    <AuthShell
+      eyebrow="My account"
+      title="Reset your password"
+      intro="Enter the email you used at checkout. We'll send you a link to choose a new password."
+      footerVariant="plain"
+      footer={
+        <Link href="/login" className="font-medium text-aura-600 hover:underline">
+          ← Back to sign in
         </Link>
-      </p>
-    </div>
+      }
+    >
+      <ForgotPasswordForm />
+    </AuthShell>
   );
 }

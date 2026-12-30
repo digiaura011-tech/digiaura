@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <LegalPage eyebrow="Legal" title="Privacy Policy" updated="17 December 2026">
+    <LegalPage eyebrow="Information" title="Privacy Policy" updated="17 December 2026">
       <section className="space-y-2">
         <h2 className="text-lg font-semibold text-stone-900">1. What we collect</h2>
         <ul className="list-disc space-y-1 pl-5">

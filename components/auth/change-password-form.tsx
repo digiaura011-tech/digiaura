@@ -9,7 +9,7 @@ import {
   labelClass,
   primaryButtonClass,
   successClass,
-} from "@/components/auth/form-fields";
+} from "@/components/auth/store-form-styles";
 import {
   PASSWORD_CHANGE_MESSAGES,
   changePasswordSchema,

@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function RefundPolicyPage() {
   return (
-    <LegalPage eyebrow="Legal" title="Refund Policy" updated="17 December 2026">
+    <LegalPage eyebrow="Information" title="Refund Policy" updated="17 December 2026">
       <section className="space-y-2">
         <h2 className="text-lg font-semibold text-stone-900">1. Digital products</h2>
         <p>

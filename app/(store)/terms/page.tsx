@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function TermsPage() {
   return (
-    <LegalPage eyebrow="Legal" title="Terms of Service" updated="17 December 2026">
+    <LegalPage eyebrow="Information" title="Terms of Service" updated="17 December 2026">
       <section className="space-y-2">
         <h2 className="text-lg font-semibold text-stone-900">1. About these terms</h2>
         <p>

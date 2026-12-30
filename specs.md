@@ -20,6 +20,7 @@
 | 1.5.1 | 2026-12-17 | **T0.9 deployment-spike waiver (owner decision):** the Hostinger deployment spike is skipped. The deployment checks specified in v1.4 (production build, startup, standalone static copy, RAM under load, concurrent requests, complete 5 MB screenshot upload, no unexpected restarts, 40-process behaviour) are verified on the real application at first Hostinger deployment / M8 before launch. Assumption 8, R1, R12 and AC-21 updated to drop the T0.9 gate; no functional requirement changed. |
 | 1.5.2 | 2026-12-17 | **Errata (no requirement change):** `products_public` now also exposes `products.sort_order` (migration `0005_products_public_sort_order.sql`, appended to the view definition in Appendix A §8c). FR-1.6 requires `products.sort_order` as the first tiebreaker for listing sorts, but the v1.5 view omitted the column; the added column makes the single-view query implement FR-1.6 exactly (primary sort, then `sort_order`, `created_at desc`, `id`). |
 | 1.6 | 2026-12-17 | **Checkout errata (no requirement change):** FR-4.1 pre-creates an `awaiting_payment` order at checkout open, before the customer has an account or has filled Section C, so the §5 `orders` columns `user_id`, `full_name`, `email` and `phone` are **nullable while `status = 'awaiting_payment'`** and become required on submission (check constraint `orders_submitted_required`, migration `0006_checkout_precreated_order.sql`). The same migration adds `delivery_email_attempts` (counter for the hourly ≤3 E3/E4 retry, plan.md §3) and three service-role-only helper RPCs used by checkout: `admin_email_blocked(email)` (FR-4.5 admin-email block), `auth_user_id_by_email(email)` (existing-account lookup without enumeration) and `otp_claim_attempt(order, email)` (atomic increment-and-check of the 5 verification attempts, FR-4.6). Appendix A §5 conditional update now claims a guest order at submit (`and (user_id is null or user_id = $user_id)`). |
+| 1.7 | 2026-12-30 | **UI redesign (owner-approved, presentation only — docs/ui-redesign.md):** header = logo (→ Home) + four section links + search box + My account; new `/search` page (same listing contract, both roots, `noindex`); Home gains the template sections (showcase wall, collection cards, category rows, How it works, Why DG AURA, FAQ); product page gains quick facts, Good to know, You might also like and a mobile buy bar; Contact gains an FAQ (still no form); checkout uses a stepped layout with every Section A/B/C field still present; 404 has a search box. No change to data, orders, payment, delivery or security rules. |
 
 ---
 
@@ -93,21 +94,22 @@ EMAIL_DEV_MODE                   # "true" = log emails instead of sending (local
 
 ## 3. Site Map & Navigation
 
-Primary navigation (left to right, fixed order) — **exactly five items**:
+Primary navigation (left to right, fixed order) — **exactly five pages**. Since the UI redesign (2026-12-30, owner-approved, docs/ui-redesign.md) the header shows the **logo (→ Home)** followed by four section links, a **search box** (GET `/search?q=`) and **My account**; the mobile menu lists all five, including Home:
 
 ```
-Home  |  Digital Assets  |  Ebooks  |  About  |  Contact
+[Logo → Home]  Digital Assets  |  Ebooks  |  About  |  Contact   [Search]  [My account]
 ```
 
 | Route | Page | Notes |
 |---|---|---|
-| `/` | **Home** (independent page, HTTP 200) | Brand introduction + **featured Offer** section (if one is published) + newest 8 published products. Logo links to `/`. Never renders a listing page directly. |
+| `/` | **Home** (independent page, HTTP 200) | Hero with search and a product showcase wall, trust strip, the two collection cards, **newest published products**, category rows (AI workflows, Ebooks, Courses & templates, Design assets — a row is hidden when it has no products), the **featured Offer** band (if one is published), How it works, Why DG AURA, FAQ and a help banner. Every product shown is a real published product. Logo links to `/`. Never renders a listing page directly. |
 | `/digital-assets` | **Digital Assets** listing | All published products whose root category is **Digital Assets**, with search / subcategory / price filters and sorting (FR-1) |
 | `/ebooks` | **Ebooks** listing | All published products whose root category is **Ebooks**, same reusable listing component and query contract (FR-1) |
-| `/product/[slug]` | Product detail | Cover, sanitized description, price, main + subcategory, **Buy Now** → `/checkout/[slug]`. One page for both roots (FR-3) |
+| `/product/[slug]` | Product detail | Cover, sanitized description, price, main + subcategory, **Buy Now** → `/checkout/[slug]`, quick facts, What's included list, How buying works, Good to know (FAQ), You might also like (same subcategory first), mobile buy bar. One page for both roots (FR-3) |
+| `/search` | Search results (`noindex`) | The same listing component and query contract as FR-1, across **both** roots (`?q=&subcategory=&min=&max=&sort=`). Not in the sitemap |
 | `/checkout/[slug]` | Checkout / payment page | Pre-creates order, shows `order_no` + payment instructions + proof form + OTP (FR-4) |
 | `/about` | About | Static informational page |
-| `/contact` | Contact | Static informational page (support email + response expectation). **No contact form in v1** |
+| `/contact` | Contact | Static informational page (support email + response expectation, order tips, quick links, FAQ). **No contact form in v1** (the header search is the only form) |
 | `/login` | Customer login | Turnstile + rate-limited |
 | `/forgot-password` | Password reset request | Sent via Supabase custom SMTP (Resend) |
 | `/reset-password` | Set new password | Supabase recovery link |
@@ -139,7 +141,9 @@ Redirects are declared in the Next.js config (or route handlers) so they are per
 
 **Empty states:** both listings and the Home offer section define a friendly empty state ("Products coming soon — contact us at …") rather than a blank grid; a filtered listing with no matches shows "No products match these filters" **plus a reset-filters link**.
 
-**Footer:** contact email, copyright, links to Terms / Privacy / Refund Policy, login.
+**Footer:** contact email and reply time, Shop (Digital Assets, Ebooks, Search), Company (About, Contact, My account, Login) and Information (Terms / Privacy / Refund Policy) columns, copyright, delivery wording.
+
+**404:** "Page not found" with a search box (GET `/search`) and helpful links; it lists no products (the not-found boundary is embedded in every page's payload).
 
 ---
 
@@ -680,8 +684,8 @@ Seed files are placeholder PDFs ≤ 50 MB; the admin replaces them with real del
 
 ## 12. Acceptance Criteria (v1 sign-off)
 
-1. **Navigation:** exactly **five** primary nav items, in the fixed order Home · Digital Assets · Ebooks · About · Contact — no Offer, Workflow, Course or per-subcategory item.
-2. **Home:** `/` returns 200 and renders the brand introduction, the featured offer (when published) and the newest 8 published products; it does **not** render a listing page.
+1. **Navigation:** exactly **five** primary pages, in the fixed order Home · Digital Assets · Ebooks · About · Contact — no Offer, Workflow, Course or per-subcategory item. The desktop header shows the logo (→ Home) plus the four section links, the search box and My account (§3).
+2. **Home:** `/` returns 200 and renders the brand introduction, the featured offer (when published), the newest published products (excluding the offer) and the Home sections listed in §3; it does **not** render a listing page.
 3. **Digital Assets listing:** `/digital-assets` shows only published products whose root category is Digital Assets; Ebooks products, drafts and archived products never appear.
 4. **Ebooks listing:** `/ebooks` shows only published Ebooks products.
 5. **Search / filter / sort:** search matches title, tagline and description; the subcategory filter, the min/max price filter and `newest` / `price-asc` / `price-desc` sorting each return the expected, correctly ordered result set from real database data.

@@ -115,15 +115,15 @@ fi
 
 for needle in \
   "Secure checkout" \
-  "A. Your order" \
-  "B. Payment instructions" \
-  "C. Payment proof + account" \
+  "Your order" \
+  "Pay by bank transfer" \
+  "Payment proof &amp; your details" \
   "Digital Business Starter Bundle" \
   '$79.00' \
   "Transfer exactly \$79.00 USD" \
   "Any sender-side fees are your responsibility." \
   "Delivery within 24 hours of your order." \
-  "Bank-transfer reference" \
+  "Your order reference" \
   "Preparing your order reference" \
   "$PM_NAME" \
   "Account title: DG AURA Smoke" \

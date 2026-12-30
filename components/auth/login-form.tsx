@@ -10,7 +10,7 @@ import {
   inputClass,
   labelClass,
   primaryButtonClass,
-} from "@/components/auth/form-fields";
+} from "@/components/auth/store-form-styles";
 import {
   LOGIN_MESSAGES,
   flattenAuthFieldErrors,
@@ -74,7 +74,7 @@ export function LoginForm({ turnstileSiteKey, next }: LoginFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+    <form onSubmit={handleSubmit} className="space-y-5" noValidate>
       {formError ? (
         <p className={formErrorClass} role="alert">
           {formError}
@@ -83,7 +83,7 @@ export function LoginForm({ turnstileSiteKey, next }: LoginFormProps) {
 
       <div>
         <label className={labelClass} htmlFor="login-email">
-          Email address
+          Email
         </label>
         <input
           id="login-email"
@@ -100,9 +100,14 @@ export function LoginForm({ turnstileSiteKey, next }: LoginFormProps) {
       </div>
 
       <div>
-        <label className={labelClass} htmlFor="login-password">
-          Password
-        </label>
+        <div className="mb-1.5 flex items-baseline justify-between gap-3">
+          <label className="text-sm font-semibold text-ink-950" htmlFor="login-password">
+            Password
+          </label>
+          <Link href="/forgot-password" className="text-sm font-medium text-aura-600 hover:underline">
+            Forgot your password?
+          </Link>
+        </div>
         <input
           id="login-password"
           name="password"
@@ -128,14 +133,6 @@ export function LoginForm({ turnstileSiteKey, next }: LoginFormProps) {
         {pending ? "Signing in…" : "Sign in"}
       </button>
 
-      <p className="text-center text-sm text-stone-600">
-        <Link
-          href="/forgot-password"
-          className="font-medium text-stone-900 underline decoration-amber-600 decoration-2 underline-offset-4"
-        >
-          Forgot your password?
-        </Link>
-      </p>
     </form>
   );
 }

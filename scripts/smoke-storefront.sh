@@ -150,11 +150,14 @@ expect_status "/" 200
 fetch "/" >/dev/null
 NAV="$(perl -0777 -ne 'if (m{<nav aria-label="Primary"[^>]*>(.*?)<\/nav>}s) { print $1 }' "$BODY")"
 NAV_COUNT="$(printf '%s' "$NAV" | grep -o '<a ' | wc -l | tr -d ' ')"
-if [ "$NAV_COUNT" = "5" ]; then pass "primary nav has exactly 5 links"; else fail "primary nav expected 5 links, got $NAV_COUNT"; fi
-for label in ">Home<" ">Digital Assets<" ">Ebooks<" ">About<" ">Contact<"; do
+# UI redesign: the logo links Home; the primary nav holds the four sections.
+if [ "$NAV_COUNT" = "4" ]; then pass "primary nav has exactly 4 links"; else fail "primary nav expected 4 links, got $NAV_COUNT"; fi
+if grep -qF -- 'href="/"' "$BODY"; then pass "header logo links Home"; else fail "header logo link to / missing"; fi
+if grep -q 'action="/search"' "$BODY"; then pass "header search form posts to /search"; else fail "header search form missing"; fi
+for label in ">Digital Assets<" ">Ebooks<" ">About<" ">Contact<"; do
   if printf '%s' "$NAV" | grep -qF -- "$label"; then pass "primary nav contains $label"; else fail "primary nav missing $label"; fi
 done
-for forbidden in ">Offer<" ">Workflow<" ">Course<"; do
+for forbidden in ">Home<" ">Offer<" ">Workflow<" ">Course<"; do
   if printf '%s' "$NAV" | grep -qF -- "$forbidden"; then fail "primary nav must not contain $forbidden"; else pass "primary nav does not contain $forbidden"; fi
 done
 expect_contains "/" "Featured Offer"
@@ -236,7 +239,9 @@ expect_status "/product/does-not-exist" 404
 echo "[smoke] Static pages + legal (T2.6/T2.8)"
 expect_contains "/about" "About"
 expect_contains "/contact" "digiaura011@gmail.com"
-expect_not_contains "/contact" "<form"
+# Contact has no contact form (spec §3); the only forms are the header/404 GET search forms to /search.
+expect_not_contains "/contact" "method=\"post\""
+expect_not_contains "/contact" "type=\"email\""
 expect_contains "/terms" "Terms of Service"
 expect_contains "/privacy" "Privacy Policy"
 expect_contains "/privacy" "Supabase"

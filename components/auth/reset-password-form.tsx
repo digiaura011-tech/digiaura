@@ -9,7 +9,7 @@ import {
   inputClass,
   labelClass,
   primaryButtonClass,
-} from "@/components/auth/form-fields";
+} from "@/components/auth/store-form-styles";
 import {
   PASSWORD_RESET_MESSAGES,
   flattenAuthFieldErrors,
@@ -117,10 +117,10 @@ export function ResetPasswordForm({ code }: ResetPasswordFormProps) {
         {pending ? "Saving…" : "Set new password"}
       </button>
 
-      <p className="text-center text-sm text-stone-600">
+      <p className="text-center text-sm text-ink-500">
         <Link
           href="/forgot-password"
-          className="font-medium text-stone-900 underline decoration-amber-600 decoration-2 underline-offset-4"
+          className="link"
         >
           Request a new link
         </Link>

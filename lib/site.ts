@@ -6,6 +6,8 @@
  */
 
 export const SITE_NAME = "DG AURA";
+/** Short brand line from the design template (footer, Home "Why DG AURA"). */
+export const BRAND_LINE = "Practical digital products, without the fluff.";
 export const SITE_TAGLINE = "Digital assets and ebooks for creators and small teams.";
 export const SUPPORT_EMAIL = "digiaura011@gmail.com";
 export const SUPPORT_RESPONSE_NOTE = "We usually reply within 1 business day (Mon–Fri).";

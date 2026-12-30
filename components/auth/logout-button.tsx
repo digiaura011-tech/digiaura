@@ -1,11 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { logout } from "@/actions/auth";
-import { secondaryButtonClass } from "@/components/auth/form-fields";
+import { secondaryButtonClass } from "@/components/auth/store-form-styles";
 
 /** Sign out (FR-5.6) — the action clears the session and reports the target. */
-export function LogoutButton() {
+type LogoutButtonProps = {
+  /** Presentation only: button classes and an optional leading icon. */
+  className?: string;
+  icon?: ReactNode;
+};
+
+export function LogoutButton({ className = secondaryButtonClass, icon }: LogoutButtonProps = {}) {
   const [pending, setPending] = useState(false);
 
   async function handleLogout() {
@@ -24,8 +30,9 @@ export function LogoutButton() {
       type="button"
       onClick={handleLogout}
       disabled={pending}
-      className={secondaryButtonClass}
+      className={className}
     >
+      {icon}
       {pending ? "Signing out…" : "Sign out"}
     </button>
   );

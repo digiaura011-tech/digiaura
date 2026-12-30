@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { requestPasswordReset } from "@/actions/auth";
 import {
@@ -10,7 +9,8 @@ import {
   labelClass,
   primaryButtonClass,
   successClass,
-} from "@/components/auth/form-fields";
+} from "@/components/auth/store-form-styles";
+import { MailCheckIcon } from "@/components/ui/template-icons";
 import {
   PASSWORD_RESET_MESSAGES,
   flattenAuthFieldErrors,
@@ -59,25 +59,20 @@ export function ForgotPasswordForm() {
   if (sent) {
     return (
       <div className="space-y-4">
-        <p className={successClass} role="status">
-          {PASSWORD_RESET_MESSAGES.sent}
-        </p>
-        <p className="text-sm leading-relaxed text-stone-600">
+        <div className={successClass} role="status">
+          <MailCheckIcon size={24} className="mb-2 text-aura-600" />
+          <p>{PASSWORD_RESET_MESSAGES.sent}</p>
+        </div>
+        <p className="text-sm leading-relaxed text-ink-500">
           Open the link in that email to choose a new password. The link expires —
           if it has, request another one.
         </p>
-        <Link
-          href="/login"
-          className="font-medium text-stone-900 underline decoration-amber-600 decoration-2 underline-offset-4"
-        >
-          Back to sign in
-        </Link>
       </div>
     );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+    <form onSubmit={handleSubmit} className="space-y-5" noValidate>
       {formError ? (
         <p className={formErrorClass} role="alert">
           {formError}
@@ -86,7 +81,7 @@ export function ForgotPasswordForm() {
 
       <div>
         <label className={labelClass} htmlFor="reset-email">
-          Email address
+          Email
         </label>
         <input
           id="reset-email"
@@ -106,14 +101,6 @@ export function ForgotPasswordForm() {
         {pending ? "Sending…" : "Send reset link"}
       </button>
 
-      <p className="text-center text-sm text-stone-600">
-        <Link
-          href="/login"
-          className="font-medium text-stone-900 underline decoration-amber-600 decoration-2 underline-offset-4"
-        >
-          Back to sign in
-        </Link>
-      </p>
     </form>
   );
 }
